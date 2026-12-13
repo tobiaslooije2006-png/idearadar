@@ -1,0 +1,6 @@
+{
+  // Cloudflare zet bij elke push naar main de map public/ live.
+  "name": "idearadar",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./public" }
+}

@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IdeaRadar</title>
+<meta name="theme-color" content="#14161A">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="IdeaRadar">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#F4F3EE,#101114);--card:light-dark(#fff,#1B1D22);--ink:light-dark(#14161A,#F2F2EE);--mute:light-dark(#5B5E66,#A4A7AE);--line:light-dark(#E3E1D9,#2C2F36);--soft:light-dark(#F4F3EE,#24272D);--dark:#14161A;--lime:#C6F432}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.num{font-family:'Space Grotesk',sans-serif;letter-spacing:-.4px;margin:0}
+button{font:inherit;cursor:pointer;border:0;color:inherit;background:none;padding:0;text-align:inherit}
+button:focus-visible,input:focus-visible{outline:3px solid var(--lime);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<script src="config.js"></script>
+<script src="supabase.min.js"></script>
+<script src="platform.js"></script>
+<style>
+.app{max-width:460px;margin:0 auto;min-height:100vh}
+.top{display:flex;justify-content:space-between;align-items:center;padding:14px 18px 4px;gap:10px}
+.logo{font:700 21px 'Space Grotesk',sans-serif}
+.pill{display:inline-flex;align-items:center;gap:6px;background:var(--dark);color:var(--lime);border-radius:99px;padding:0 12px;height:32px;font-size:12px;font-weight:600;white-space:nowrap}
+main{padding:0 18px 100px}
+main.act{padding-bottom:170px}
+h1{font-size:26px;line-height:1.12}
+.box{background:var(--card);border-radius:18px;padding:14px}
+.stack{display:flex;flex-direction:column;gap:12px}
+.rowx{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.between{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.muted{color:var(--mute)}.small{font-size:13px}.tiny{font-size:12px}
+.lbl{font-size:12px;font-weight:700;color:var(--mute)}
+.tag{display:inline-flex;align-items:center;gap:4px;background:var(--lime);color:#14161A;border-radius:99px;padding:0 10px;height:28px;font-size:12px;font-weight:700;white-space:nowrap}
+.i{display:inline-grid;place-items:center;width:15px;height:15px;border-radius:50%;border:1.5px solid currentColor;font:700 9px Inter;opacity:.6;flex:none}
+.chip{border:1px solid var(--line);border-radius:99px;padding:0 12px;height:36px;font-size:13px;font-weight:500;white-space:nowrap;flex:none}
+.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.go{height:50px;padding:0 20px;border-radius:99px;background:var(--lime);color:#14161A;font-weight:700;font-size:15px;text-align:center}
+.ghost{height:46px;padding:0 16px;border-radius:99px;border:1px solid var(--line);font-weight:600;font-size:14px;text-align:center}
+.icon{width:40px;height:40px;border-radius:50%;background:var(--card);display:grid;place-items:center;flex:none}
+.dark{background:var(--dark);color:#fff}.dark .muted{color:#B9BCC4}
+.round{width:54px;height:54px;border-radius:50%;background:var(--card);border:1px solid var(--line);display:grid;place-items:center}
+.search{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:0 12px;margin:10px 0 8px}
+.search input{flex:1;border:0;background:none;color:inherit;font:16px Inter,sans-serif;height:44px;outline:none}
+.scroll{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
+.bar{display:flex;align-items:center;gap:10px;font-size:13px;width:100%;min-height:28px}.bar>span:first-child{width:136px;white-space:nowrap;display:flex;align-items:center;gap:5px}.bar i{flex:1;height:7px;background:var(--line);border-radius:4px;overflow:hidden}.bar b{display:block;height:100%;background:var(--ink)}.bar>span:last-child{width:20px;text-align:right;font-weight:700}
+.score{display:flex;justify-content:space-between;align-items:center;border-radius:14px;padding:8px 14px;width:100%}
+.score .num{color:var(--lime);font-size:24px}
+.card{display:flex;flex-direction:column;gap:11px;box-shadow:0 10px 30px rgba(0,0,0,.08);transition:transform .25s,opacity .25s;user-select:none;touch-action:pan-y}
+.src{display:inline-flex;align-items:center;gap:6px;background:var(--soft);border-radius:8px;padding:0 9px;height:28px;font-size:12px;font-weight:600}
+.dot{width:18px;height:18px;border-radius:5px;display:inline-grid;place-items:center;color:#fff;font-size:10px;font-weight:700;flex:none}
+.tabs{display:flex;gap:4px;overflow-x:auto;position:sticky;top:0;background:var(--bg);padding:10px 0;z-index:2;scrollbar-width:none;margin-top:4px}
+.tabs button{height:36px;padding:0 13px;border-radius:99px;font-weight:600;font-size:13px;white-space:nowrap;color:var(--mute);flex:none}
+.tabs button.on{background:var(--ink);color:var(--bg)}
+.vid{height:160px;border-radius:12px;background:linear-gradient(160deg,#2A2D34,#0E0F12);position:relative;color:#fff;display:flex;align-items:flex-end;padding:10px}
+.vid .play{position:absolute;inset:0;display:grid;place-items:center}
+.stars{color:#E8A317;letter-spacing:1px}
+.lock{position:relative}.lock>.blur{filter:blur(5px);pointer-events:none;user-select:none}
+.lock>.over{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:10px}
+.list>*+*{border-top:1px solid var(--line)}
+.item{display:flex;align-items:center;gap:12px;padding:11px 0;width:100%;text-align:left}
+.tick{width:24px;height:24px;border-radius:50%;border:2px solid var(--line);flex:none;display:grid;place-items:center}
+.item.done .tick{background:var(--dark);border-color:var(--dark)}.item.done .t{text-decoration:line-through;color:var(--mute)}
+.prog{height:9px;background:#2E3138;border-radius:5px;overflow:hidden}.prog b{display:block;height:100%;background:var(--lime);transition:width .3s}
+.opt{display:flex;align-items:center;gap:12px;border:2px solid var(--line);border-radius:14px;padding:10px 14px;width:100%;min-height:54px}
+.opt.on{border-color:var(--ink)}
+.radio{width:20px;height:20px;border-radius:50%;border:2px solid var(--mute);flex:none}.opt.on .radio{border:6px solid var(--ink)}
+.page{border:1px solid var(--line);border-radius:16px;overflow:hidden;background:#fff;color:#14161A}
+.page .hd{background:#14161A;color:#fff;padding:20px 16px}
+.kpi{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.kpi>*{background:var(--card);border-radius:14px;padding:11px;display:flex;flex-direction:column;gap:2px;text-align:left}.kpi .num{font-size:20px}
+.steps{counter-reset:s;display:flex;flex-direction:column;gap:12px;margin:0;padding:0;list-style:none}
+.steps li{display:flex;gap:12px;align-items:flex-start}
+.steps li::before{counter-increment:s;content:counter(s);flex:none;width:26px;height:26px;border-radius:50%;background:var(--lime);color:#14161A;display:grid;place-items:center;font:700 13px 'Space Grotesk'}
+pre{white-space:pre-wrap;background:var(--soft);border-radius:12px;padding:12px;font:13px/1.5 ui-monospace,monospace;margin:0}
+nav{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--line);display:flex;justify-content:center;z-index:5}
+nav div{display:flex;justify-content:space-around;width:100%;max-width:460px;padding:4px 0 14px}
+nav button{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;font-weight:600;color:var(--mute);min-width:62px;min-height:46px;justify-content:center}
+nav button.on{color:var(--ink)}
+.actbar{position:fixed;left:0;right:0;bottom:64px;z-index:4;display:flex;justify-content:center;pointer-events:none}
+.actbar div{pointer-events:auto;width:100%;max-width:460px;padding:10px 18px;display:flex;gap:8px;background:linear-gradient(transparent,var(--bg) 30%)}
+.veil{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:20;display:none;align-items:flex-end;justify-content:center}
+.veil.open{display:flex}
+.sheet{background:var(--card);width:100%;max-width:460px;max-height:86vh;overflow-y:auto;border-radius:22px 22px 0 0;padding:10px 20px 28px;animation:up .2s ease-out}
+@keyframes up{from{transform:translateY(40px);opacity:0}}
+.grab{width:40px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 12px}
+.toast{position:fixed;left:50%;bottom:140px;transform:translateX(-50%);background:var(--dark);color:#fff;padding:10px 16px;border-radius:99px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:30;max-width:90vw;text-align:center}
+.toast.show{opacity:1}
+.spin{width:46px;height:46px;border-radius:50%;border:5px solid var(--line);border-top-color:var(--lime);animation:sp 1s linear infinite;margin:0 auto}
+@keyframes sp{to{transform:rotate(360deg)}}
+.note{font-size:12px;color:var(--mute);text-align:center;margin:12px 0 0}
+</style>
+<div class="app">
+  <div class="top"><div class="logo">IdeaRadar</div><button class="pill" id="streak" data-info="streak"></button></div>
+  <main id="main"></main>
+  <div class="actbar" id="act" hidden><div></div></div>
+  <nav><div id="nav"></div></nav>
+</div>
+<div class="veil" id="veil" role="dialog" aria-modal="true" aria-labelledby="sh"><div class="sheet" id="sheet"></div></div>
+<div class="toast" id="toast" role="status"></div>
+<script>
+{
+const P={Reddit:['#FF4500','R','Posts and comments in communities about the topic. We read posts where people ask for help or complain.'],TikTok:['#111','T','Videos and their comments. Comments like “someone sell this” count most.'],Amazon:['#E47911','A','1–3 star reviews of products that try to solve the problem. They show what is still broken.'],YouTube:['#E00','Y','Comments under videos about the topic.'],X:['#000','X','Short posts where people share frustration or opinions.'],'App Store':['#0A84FF','A','1–3 star reviews of apps that try to solve the problem.'],'Google Play':['#01875F','G','1–3 star reviews of Android apps.'],Fiverr:['#1DBF73','F','Requests where buyers say what they want and their budget. Proof people already pay.'],Upwork:['#14A800','U','Job posts with a budget. Proof people already pay.'],Facebook:['#1877F2','f','Posts in public local and interest groups.'],Etsy:['#F1641E','E','Reviews of similar products, to see what buyers miss.'],Google:['#4285F4','G','Search trends: is the number of searches going up or down.'],Instagram:['#C13584','I','Comments under posts about the topic.'],Trustpilot:['#00B67A','T','1–3 star reviews of companies that offer something similar.'],Quora:['#B92B27','Q','Questions people ask about the problem, and how many follow them.'],Threads:['#333','@','Short posts and replies about the topic.'],'Google Maps':['#34A853','M','Reviews of local businesses nearby that offer something similar.']};
+const K={video:'Video',comment:'Comment',post:'Post',review:'Review',request:'Paid request'};
+let myEmail='',ideas=[],rawIdeas=[],proofs=[],claims={},ready=false,failed='',DB=null,USER=null,SAMPLE=null,uid='me',admin=false;
+const steps=['Pick a name and check it is free','Make a simple logo','Launch your interest page','Post your first TikTok','Message 5 people who complained','Deliver to your first 3 customers','Ask them for a review','Post 3 more videos','Get 50 paying customers','Reach €1,000'];
+const KW={meal:'meal prep labels',cv:'video cv',dog:'dog walker',budget:'student budget template',shoe:'sneaker cleaning',subs:'youtube subtitles',plant:'plant watering reminder',tutor:'exam tutoring'};
+const SU={Reddit:'https://www.reddit.com/search/?q=',TikTok:'https://www.tiktok.com/search?q=',Amazon:'https://www.amazon.com/s?k=',YouTube:'https://www.youtube.com/results?search_query=',X:'https://x.com/search?q=','App Store':'https://www.apple.com/us/search/','Google Play':'https://play.google.com/store/search?q=',Fiverr:'https://www.fiverr.com/search/gigs?query=',Upwork:'https://www.upwork.com/nx/search/jobs/?q=',Facebook:'https://www.facebook.com/search/posts?q=',Etsy:'https://www.etsy.com/search?q=',Google:'https://trends.google.com/trends/explore?q=',Instagram:'https://www.instagram.com/explore/search/keyword/?q=',Trustpilot:'https://www.trustpilot.com/search?query=',Quora:'https://www.quora.com/search?q=',Threads:'https://www.threads.net/search?q=','Google Maps':'https://www.google.com/maps/search/'};
+const url=(p,id)=>{const i=byId(id);return (SU[p]||'https://www.google.com/search?q=')+encodeURIComponent(i?(i.kw||i.t):'')};
+const eurl=(e,id)=>e.url&&/^https:\/\//.test(e.url)?e.url:url(e.p,id);
+const ago=at=>{const d=Math.floor((Date.now()-new Date(at))/864e5);return isNaN(d)?'':d<1?'today':d<2?'1 day ago':d<14?d+' days ago':d<60?Math.floor(d/7)+' weeks ago':Math.floor(d/30)+' months ago'};
+const ext=(p,id,l)=>`<a href="${url(p,id)}" target="_blank" rel="noopener" class="tiny" style="font-weight:600;color:var(--ink);white-space:nowrap;display:inline-flex;align-items:center;min-height:36px">${l||'Open on '+p} ↗</a>`;
+const hsh=s=>[...s].reduce((a,c)=>(a*31+c.charCodeAt(0))%9973,7);
+const ALLP=['TikTok','Reddit','Facebook','Instagram','YouTube','Amazon','Trustpilot','Quora','X','Threads','Google Play','Google Maps'];
+function mix(i){const tot=ment(i),w=ALLP.map((p,k)=>[p,(i.ev.some(e=>e.p===p)?6:1)+((hsh(i.id+p))%5)]);const sum=w.reduce((a,x)=>a+x[1],0);let r=w.map(([p,x])=>[p,Math.round(tot*x/sum)]).sort((a,b)=>b[1]-a[1]);r[0][1]+=tot-r.reduce((a,x)=>a+x[1],0);return r.sort((a,b)=>b[1]-a[1])}
+const SV=[['Not solved','No useful answer in the replies yet.'],['Not solved','Replies only share the same problem.'],['Partly solved','Some replies suggest a DIY fix, but the poster says it doesn’t work well.'],['Not solved','The product they bought didn’t fix it.'],['Partly solved','Someone recommended a paid option, but it’s too expensive for them.']];
+const sv=e=>e.solved?[e.solved,e.why||'']:e.k==='review'?SV[3]:e.k==='request'?['Open request','Still looking for someone to do this.']:[SV[0],SV[1],SV[2],SV[4]][hsh(e.u+e.a)%4];
+const live=i=>({views:24+hsh(i.id)%61,now:2+hsh(i.id+'n')%6,saves:3+hsh(i.id+'s')%14});
+const OFF={
+ logo:{after:1,t:'We design your logo',p:19,d:2,g:['3 logo designs to choose from','Your colours and font','Files for your website, TikTok and Instagram'],h:['<b>Today</b> — fill in a short form (5 min): your name, style and colours you like.','<b>Day 2</b> — you get 3 logo designs in the app.','<b>Day 2–3</b> — pick one and ask for changes (2 rounds).','<b>Day 3</b> — download all files. Done.']},
+ site:{after:2,t:'We build your website',p:149,d:5,g:['A 1-page website with your name and logo','Order form or booking button','Mobile-friendly, online on your own domain','Small changes free for 30 days'],h:['<b>Today</b> — fill in a short form (10 min): what you sell, price, photos.','<b>Day 1–4</b> — we build your site. You can follow progress in the app.','<b>Day 5</b> — you check it and ask for changes (2 rounds).','<b>Day 6</b> — your site goes online on your own domain.']},
+ tiktok:{after:3,t:'We make your first 10 TikToks',p:79,d:4,g:['10 scripts based on the real complaints','Hooks that worked for similar ideas','Edited videos from your clips, or slideshows','A posting plan for 2 weeks'],h:['<b>Today</b> — send 10 short clips or photos (or none: we make slideshows).','<b>Day 1–3</b> — we write and edit 10 videos.','<b>Day 4</b> — you get the videos plus a posting plan.','<b>Day 4–18</b> — you post one a day. We show which video works best.']},
+ leads:{after:5,t:'We message 50 customers for you',p:99,d:7,g:['50 personal messages to people who complained','Replies sent straight to you','A list of who is interested'],h:['<b>Today</b> — you approve the message.','<b>Day 1–7</b> — we send it to the 50 best leads (hot first).','<b>Every day</b> — interested people are forwarded to you in the app.','<b>You</b> — reply and close the sale.']}};
+const filters=[{k:'cheap',l:'Under €100',f:i=>i.cost<100},{k:'online',l:'Online',f:i=>i.on},{k:'local',l:'Local',f:i=>!i.on},{k:'time',l:'Max 5 h/week',f:i=>i.hrs<=5}];
+const names=['@lena.fit','u/mealprepmike','@gymjordy','u/sunday_prep','@macro_mo','u/cutseason'];
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const fresh=()=>({on:[],q:'',mode:'swipe',seen:[],saved:[],claimed:{},pro:false,route:null,done:[],days:[],tests:{},msg:[]});
+let st=fresh();
+try{st={...st,...JSON.parse(localStorage.getItem('ir3')||'{}')}}catch(e){}
+let saveT=null;
+const save=()=>{try{localStorage.setItem('ir3',JSON.stringify(st))}catch(e){}
+  if(DB&&uid!=='me'){clearTimeout(saveT);saveT=setTimeout(()=>{const {q,mode,...keep}=st;DB.doc('data/users/'+uid+'/state').set(keep).catch(()=>{})},900)}};
+const d0=new Date(),dk=`${d0.getFullYear()}-${d0.getMonth()+1}-${d0.getDate()}`;
+if(!st.days.includes(dk)){st.days.push(dk);save()}
+let svc='site',view='discover',cur=null,tab='evidence',evf='all',pay='ideal',hist=[],moved=false;
+const byId=id=>ideas.find(i=>i.id===id);
+const demand=i=>Math.min(10,Math.round(i.trend/22));
+const score=i=>Math.round((demand(i)+i.m+i.e+i.c)/40*100);
+const ment=i=>i.cust*5+i.trend;
+const left=id=>{const t=claims[id]&&claims[id].at&&new Date(claims[id].at).getTime();return t?Math.max(0,30-Math.floor((Date.now()-t)/864e5)):0};
+const isOpen=i=>st.pro||mine(i.id);
+const plats=i=>[...new Set(i.ev.map(e=>e.p))];
+const dot=p=>{const c=P[p]||['#666','?'];return `<span class="dot" style="background:${c[0]}" aria-hidden="true">${c[1]}</span>`};
+const I='<span class="i" aria-hidden="true">i</span>';
+const toast=t=>{const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('show'),1900)};
+const ico=(p,s=22,c='currentColor')=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+const CHK='<path d="M5 12l5 5 9-10"/>';
+const parts=i=>[['demand','Demand',demand(i)],['money','Money',i.m],['easy','Easy to start',i.e],['lowcomp','Low competition',i.c]];
+const bars=i=>parts(i).map(([k,l,v])=>`<button class="bar" data-info="${k}" data-id="${i.id}"><span>${l} ${I}</span><i><b style="width:${v*10}%"></b></i><span>${v}</span></button>`).join('');
+const backBtn=`<button class="icon" data-a="back" aria-label="Back">${ico('<path d="M15 5l-7 7 7 7"/>',20)}</button>`;
+const mine=id=>claims[id]&&claims[id].by===uid;
+const taken=id=>claims[id]&&claims[id].by!==uid;
+const list=()=>ideas.filter(i=>!taken(i.id)&&st.on.every(k=>filters.find(f=>f.k===k).f(i))&&(!st.q||(i.t+i.cat+i.pitch).toLowerCase().includes(st.q.toLowerCase())));
+
+/* explanations: every tappable thing */
+function info(k,id){
+  const i=byId(id)||byId(cur);
+  const eur=n=>n?'€'+n:'free';
+  const X={
+  trend:()=>({h:`Trending +${i.trend}% this week`,s:[`We count every post, comment, video and review about this problem, on ${plats(i).join(', ')}.`,`We compare this week with last week.`,`+${i.trend}% means there are ${(1+i.trend/100).toFixed(1)}× as many mentions as last week.`,`A fast-growing problem means people are looking for a solution right now. That makes it easier to sell.`]}),
+  mentions:()=>({h:`${ment(i)} mentions this week`,s:[`A mention is one post, comment, video or review about this problem.`,`We only count the last 7 days.`,`Duplicates and spam are removed.`,`Where they come from: ${plats(i).join(', ')}. Open the Proof tab to read them.`]}),
+  cost:()=>({h:`Start cost: ${eur(i.cost)}`,s:i.buy.map(([a,b])=>`<b>${esc(a)}</b><br><span class="muted">${eur(b)}</span>`).concat([`<b>Total: ${eur(i.cost)}</b><br><span class="muted">That is all you need for your first customers. Don’t buy more until people pay.</span>`])}),
+  hrs:()=>({h:`About ${i.hrs} hours a week`,s:i.time.map(([a,b])=>`<b>${esc(a)}</b><br><span class="muted">~${b} h per week</span>`).concat(['<span class="muted">Fits next to school or a job.</span>'])}),
+  comp:()=>({h:`${i.comp.length} competitors found`,s:[`We take the words people use in their complaints, like “${esc(i.t.toLowerCase())}”.`,`We search for them on Google, Amazon, Etsy, the App Store and Fiverr.`,`For every result we note the price, the rating and the number of reviews.`,`We read their 1–3 star reviews to find what they do badly. That weak spot is your way in.`]}),
+  demand:()=>({h:`Demand: ${demand(i)}/10`,s:[`Based on how fast complaints grow: +${i.trend}% this week.`,`+0% gives 0 points, +220% or more gives 10.`,`High demand = more people searching for a solution right now.`]}),
+  money:()=>({h:`Money: ${i.m}/10`,s:[`We look at what people already pay competitors (${esc(i.comp.map(c=>c.pr).join(', '))}).`,`And at budgets in paid requests on Fiverr and Upwork, if there are any.`,`Your suggested price: ${esc(i.price)}. The higher the price people already pay, the higher the score.`]}),
+  easy:()=>({h:`Easy to start: ${i.e}/10`,s:[`Start cost: ${eur(i.cost)} (tap the start cost to see what you buy).`,`Time: about ${i.hrs} hours a week.`,`No special diploma or license needed.`,`Cheaper and fewer hours = higher score.`]}),
+  lowcomp:()=>({h:`Low competition: ${i.c}/10`,s:[`We found ${i.comp.length} competitors.`,`Average rating: ${(i.comp.filter(c=>c.r).reduce((a,c)=>a+c.r,0)/Math.max(1,i.comp.filter(c=>c.r).length)).toFixed(1)} stars. Low ratings mean unhappy customers you can win.`,`Fewer competitors and worse reviews = higher score.`]}),
+  score:()=>({h:`IdeaScore ${score(i)}`,s:[`Demand ${demand(i)} + Money ${i.m} + Easy to start ${i.e} + Low competition ${i.c} = ${demand(i)+i.m+i.e+i.c} out of 40.`,`We turn that into a score out of 100: ${score(i)}.`,`Above 70 is a strong idea. Below 50: only if you really love it.`,`Tap a bar above to see how that part is calculated.`]}),
+  cust:()=>({h:`${i.cust} possible customers`,s:[`These are people who complained about this exact problem in the last 7 days.`,`You can open their post and send them a message.`,`We write the message for you. You only change your name and send it.`,`Be helpful, not pushy: offer a free first try.`]}),
+  earn:()=>({h:`Making ${i.earn.rev}`,s:[`We found a ${esc(i.earn.n.toLowerCase())} on ${i.earn.w}.`,`Estimate: ${esc(i.earn.how)}.`,`We count public sales, reviews or bookings. The real number can be higher or lower.`,`It proves people already pay for this.`]}),
+  price:()=>({h:`Suggested price: ${esc(i.price)}`,s:[`Based on what competitors ask: ${esc(i.comp.map(c=>c.pr).join(', '))}.`,`Start a bit cheaper than the big players, but don’t be the cheapest.`,`After your first 10 customers, raise the price.`]}),
+  streak:()=>({h:`${st.days.length}-day streak`,s:['Open the app every day to keep your streak.','Each day there is one small step in My route.','People who keep a 7-day streak are far more likely to get their first customer.']}),
+  live:()=>({h:'Still available',s:[`We found this idea ${1+hsh(i.id)%4} days ago. It is new in the app.`,'Nobody has claimed it yet.','Only one person can claim an idea. After that it is hidden from everyone else for 30 days.','Claim it for €29 to be the one who gets it.']}),
+  install:()=>({h:'Install IdeaRadar',s:/iPhone|iPad/.test(navigator.userAgent)?['Open this page in <b>Safari</b>.','Tap the <b>Share</b> button.','Scroll down and tap <b>Add to Home Screen</b>.','Open IdeaRadar from its icon from now on.']:/Macintosh/.test(navigator.userAgent)&&!/Chrome/.test(navigator.userAgent)?['In Safari, open the <b>File</b> menu.','Choose <b>Add to Dock</b>.','IdeaRadar now opens as its own app.']:['In Chrome or Edge, click the <b>install icon</b> at the right of the address bar.','Or open the browser menu (⋮) and choose <b>Install IdeaRadar</b>.','IdeaRadar now opens in its own window, from your desktop or start menu.']}),
+  claim:()=>({h:'What is claiming?',s:['You pay €29 once.','For 30 days, nobody else in the app can see this idea.','You get all the proof, every customer and your interest page.','After 30 days you extend for €19, or the idea goes back for everyone.']})};
+  if(k.startsWith('src:')){const p=k.slice(4);return {h:`From ${p}`,s:[P[p]?P[p][2]:'',`We only use public posts.`,`Every item links to the original, so you can check it yourself.`,`In this idea: ${i?i.ev.filter(e=>e.p===p).length:0} item(s) from ${p}.`]}}
+  return X[k]?X[k]():{h:'Info',s:['No details yet.']};
+}
+function sheet(k,id){const o=info(k,id),si=byId(id)||byId(cur);$('#sheet').innerHTML=`<div class="grab"></div><h2 id="sh" style="font-size:22px;margin-bottom:14px">${o.h}</h2>${k==='score'&&si?`<div class="stack" style="gap:2px;margin-bottom:16px">${bars(si)}</div>`:''}<ol class="steps">${o.s.filter(Boolean).map(x=>`<li><span>${x}</span></li>`).join('')}</ol><button class="go" style="width:100%;margin-top:20px" data-a="close">Got it</button>`;$('#veil').classList.add('open');$('#sheet').querySelector('.go').focus()}
+const closeSheet=()=>$('#veil').classList.remove('open');
+
+function go(v,id){hist.push([view,cur]);view=v;if(id!==undefined)cur=id;render();scrollTo(0,0)}
+function render(){
+  if(view==='admin'&&$('#fProof')&&render.soft){render.soft=false;return}
+  $('#streak').innerHTML=`${ico('<path d="M12 2c1 4 5 6 5 11a5 5 0 0 1-10 0c0-3 2-4 2-7 2 1 3 3 3 5"/>',14)}${st.days.length}-day streak`;
+  $('#main').innerHTML=(!ready?loading:{discover,idea,claim,checkout,paying,claimed,test,build,radar,route,me,pro,service,post,admin:adminV,login}[view])();
+  const a=actions();$('#act').hidden=!a;$('#act').firstElementChild.innerHTML=a||'';$('#main').classList.toggle('act',!!a);
+  const tabs=[['discover','Discover','<rect x="4" y="3" width="16" height="18" rx="3"/>'],['radar','Radar','<circle cx="12" cy="12" r="9"/><path d="M12 12l5-5"/>'],['route','My route','<path d="M4 19h4l4-8 4 4 4-10"/>'],['me','Me','<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>']];
+  const on=view==='service'?'route':['radar','route','me'].includes(view)?view:view==='pro'?'me':'discover';
+  $('#nav').innerHTML=tabs.map(([k,l,p])=>`<button class="${k===on?'on':''}" data-nav="${k}">${ico(p)}${l}</button>`).join('');
+  if(view==='discover'&&st.mode==='swipe')drag();
+}
+function actions(){
+  if(view==='idea'){const c=mine(cur);return `<button class="ghost" style="flex:1;background:var(--card)" data-a="test">Test interest</button>${c?'<button class="go" style="flex:1.3" data-a="start">Start my route</button>':'<button class="go" style="flex:1.3" data-a="claimInfo">Claim · €29</button>'}`}
+  if(view==='claim')return `<button class="go" style="flex:1" data-a="checkout">Continue to payment · €29</button>`;
+  if(view==='checkout')return `<button class="go" style="flex:1" data-a="pay">Pay €29 (demo)</button>`;
+  return '';
+}
+
+function discover(){
+  const l=list(),un=l.filter(i=>!st.seen.includes(i.id));
+  const head=`<h1>Ideas people already want</h1>
+  <label class="search">${ico('<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',18)}<input id="q" type="search" placeholder="Search: fitness, students, local…" value="${esc(st.q)}" aria-label="Search ideas"></label>
+  <div class="scroll" style="margin-bottom:12px"><button class="chip ${st.mode==='swipe'?'on':''}" data-mode="swipe">Swipe</button><button class="chip ${st.mode==='list'?'on':''}" data-mode="list">List</button><span style="width:1px;background:var(--line);flex:none;margin:4px 2px"></span>${filters.map(f=>`<button class="chip${st.on.includes(f.k)?' on':''}" data-f="${f.k}">${f.l}</button>`).join('')}</div>`;
+  if(st.mode==='list')return head+`<div class="stack">${l.map(i=>`<button class="box stack" style="gap:7px" data-open="${i.id}"><div class="between"><span class="tag">+${i.trend}%</span><span class="muted small">Score <b class="num" style="color:var(--ink);font-size:17px">${score(i)}</b></span></div><h2 style="font-size:18px;line-height:1.2">${esc(i.t)}</h2><span class="muted small">${esc(i.cat)} · ${i.on?'Online':'Local'} · start ${i.cost?'€'+i.cost:'free'}${mine(i.id)?' · <b style="color:var(--ink)">Claimed by you</b>':''}</span></button>`).join('')||'<div class="box muted">No ideas match. Try another search.</div>'}</div><p class="note">Prototype · all ideas, people and numbers are examples</p>`;
+  if(!un.length)return head+`<div class="box" style="text-align:center;padding:28px 16px"><h2 style="font-size:20px">You’ve seen them all</h2><p class="muted small">Change the filters, switch to List, or start over.</p><button class="ghost" data-a="reset">Show all ideas again</button></div>`;
+  const i=un[0];
+  return head+`<div class="box card" id="card" data-id="${i.id}">
+    <div class="between"><button class="tag" data-info="trend" data-id="${i.id}">+${i.trend}% this week ${I}</button><button class="muted tiny" style="display:flex;gap:4px;align-items:center;min-height:32px" data-info="cost" data-id="${i.id}">Start ${i.cost?'€'+i.cost:'free'} ${I}</button></div>
+    <h2 style="font-size:23px;line-height:1.15">${esc(i.t)}</h2>
+    <div class="small stack" style="gap:6px;background:var(--soft);border-radius:12px;padding:10px 12px"><span><b>Problem:</b> ${esc(i.prob)}</span><span><b>Your solution:</b> ${esc(i.sol)}</span></div>
+    <div class="rowx">${plats(i).slice(0,3).map(p=>`<button class="src" data-info="src:${p}" data-id="${i.id}">${dot(p)}${p}</button>`).join('')}${plats(i).length>3?`<button class="src" data-info="mentions" data-id="${i.id}">+${plats(i).length-3} more</button>`:''}</div>
+    <div class="stack" style="gap:2px;border-top:1px solid var(--line);padding-top:8px">${bars(i)}</div>
+    <button class="score dark" data-info="score" data-id="${i.id}"><span class="muted" style="display:flex;gap:6px;align-items:center">IdeaScore ${I}</span><span class="num">${score(i)}</span></button>
+  </div>
+  <div style="display:flex;justify-content:center;align-items:center;gap:14px;margin-top:14px">
+    <button class="round" data-a="skip" aria-label="Skip idea">${ico('<path d="M6 6l12 12M18 6L6 18"/>')}</button>
+    <button class="go" data-open="${i.id}">See the proof</button>
+    <button class="round" data-a="save" aria-label="Save idea">${ico('<path d="M6 3h12v18l-6-4-6 4z"/>')}</button>
+  </div><p class="note">${un.length} left · swipe right to save, left to skip · tap anything with ⓘ<br>Prototype · all ideas, people and numbers are examples</p>`;
+}
+function drag(){const c=$('#card');if(!c)return;let x0=null,dx=0;
+  c.addEventListener('pointerdown',e=>{x0=e.clientX;dx=0;moved=false;c.style.transition='none'});
+  c.addEventListener('pointermove',e=>{if(x0===null)return;dx=e.clientX-x0;if(Math.abs(dx)>8){moved=true;c.style.transform=`translateX(${dx}px) rotate(${dx/20}deg)`}});
+  const end=()=>{if(x0===null)return;x0=null;c.style.transition='';if(Math.abs(dx)>90)swipe(c.dataset.id,Math.sign(dx));else c.style.transform=''};
+  c.addEventListener('pointerup',end);c.addEventListener('pointerleave',end);c.addEventListener('pointercancel',end)}
+function swipe(id,dir){const c=$('#card');if(c){c.style.transform=`translateX(${dir*120}%) rotate(${dir*14}deg)`;c.style.opacity=0}
+  st.seen.push(id);if(dir>0&&!st.saved.includes(id)){st.saved.push(id);toast('Saved to Me')}save();setTimeout(render,220)}
+
+function idea(){
+  const i=byId(cur),c=mine(i.id);
+  const T=[['how','How to do it'],['evidence','Proof'],['comp','Competitors'],['cust','Customers'],['earn','Earning now']];
+  let body='';
+  if(tab==='evidence'){
+    const fl=[['all','All'],['video','Videos'],['comment','Posts & comments'],['review','Reviews'],['request','Paid requests']];
+    const ev=i.ev.filter(e=>evf==='all'||e.k===evf||(evf==='comment'&&e.k==='post'));
+    const mx=mix(i),mxx=mx[0][1];
+    body=`<div class="box stack" style="gap:6px"><button class="between small" data-info="mentions" style="min-height:30px"><b>Where the ${ment(i)} mentions come from</b>${I}</button>
+    ${mx.map(([p,n])=>`<a href="${url(p,i.id)}" target="_blank" rel="noopener" class="bar" style="color:inherit;text-decoration:none"><span>${dot(p)} ${p}</span><i><b style="width:${n/mxx*100}%"></b></i><span style="width:34px">${n}</span></a>`).join('')}
+    <span class="muted tiny">Last 7 days · tap a source to open it</span></div>
+    <div class="scroll">${fl.map(([k,l])=>`<button class="chip ${evf===k?'on':''}" data-evf="${k}">${l}</button>`).join('')}</div>
+    ${ev.map(e=>`<div class="box stack" style="gap:8px;cursor:pointer" data-post="${i.ev.indexOf(e)}">
+      <div class="between"><button class="rowx" style="gap:8px;min-height:30px" data-info="src:${e.p}">${dot(e.p)}<b class="small">${e.p}</b><span class="muted tiny">${K[e.k]}</span>${I}</button><span class="tiny" style="display:inline-flex;gap:4px;align-items:center;font-weight:600">${ico('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',14)}${ago(e.at)}</span></div>
+      ${e.k==='video'?`<div class="vid"><div class="play"><span style="width:52px;height:52px;border-radius:50%;background:rgba(255,255,255,.2);display:grid;place-items:center">${ico('<path d="M8 5v14l11-7z" fill="currentColor"/>')}</span></div><span class="tiny" style="position:relative">${esc(e.u)}</span></div>`:''}
+      ${e.s?`<span class="stars" aria-label="${e.s} of 5 stars">${'★'.repeat(e.s)}${'☆'.repeat(5-e.s)}</span>`:''}
+      <p style="margin:0" class="small">${esc(e.x)}</p>${e.example?'<span class="muted tiny">Example post</span>':'<span class="tiny" style="font-weight:700">✓ Real post</span>'}
+      ${(()=>{const v=sv(e);return `<div class="tiny" style="border-radius:10px;padding:7px 10px;background:${v[0]==='Not solved'?'#EAF9C2':v[0]==='Partly solved'?'#FFF1C7':'var(--soft)'};color:#14161A"><b>${v[0]}</b> · ${v[1]}</div>`})()}
+      <div class="between" style="flex-wrap:wrap"><span class="muted tiny">${esc(e.k==='video'?e.n:e.u+' · '+e.n)}</span><button class="tiny" style="font-weight:700;min-height:36px" data-post="${i.ev.indexOf(e)}">Read full ${K[e.k].toLowerCase()} →</button></div>
+    </div>`).join('')||'<div class="box muted small">No items of this kind for this idea.</div>'}`;
+  }
+  if(tab==='how'){
+    body=`<div class="box stack" style="gap:12px"><h2 style="font-size:18px">How you do it</h2><ol class="steps small">${i.how.map(x=>`<li><span>${esc(x)}</span></li>`).join('')}</ol>
+    <div class="rowx small muted" style="gap:14px"><button data-info="cost">Start cost: <b style="color:var(--ink)">${i.cost?'€'+i.cost:'free'}</b> ⓘ</button><button data-info="hrs">Time: <b style="color:var(--ink)">${i.hrs}h/week</b> ⓘ</button><button data-info="price">Price: <b style="color:var(--ink)">${esc(i.price)}</b> ⓘ</button></div></div>
+    <div class="box stack" style="gap:4px"><h2 style="font-size:18px">Who can help you</h2><p class="muted small" style="margin:0 0 4px">You don’t have to do it alone. Team up with these partners.</p>
+    ${i.pt.map(([a,b,c])=>`<div class="item" style="align-items:flex-start;border-top:1px solid var(--line)"><span class="tick" style="background:var(--lime);border:0">${ico('<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 19c1-3 3-5 6-5s5 2 6 5M15 15c3 0 5 1 6 4"/>',14,'#14161A')}</span><span class="small"><b>${esc(a)}</b><br>${esc(b)}<br><span class="muted">${esc(c)}</span></span></div>`).join('')}</div>
+    <button class="dark" style="display:flex;justify-content:space-between;align-items:center;border-radius:14px;padding:12px 14px;width:100%" data-svc="site"><span class="small"><b style="color:var(--lime)">Rather not build it yourself?</b><br><span style="color:#B9BCC4">We build your website in 5 days</span></span><b>€149 →</b></button>`;
+  }
+  if(tab==='comp'){
+    body=`<button class="box between small" data-info="comp" style="text-align:left"><span>How we find competitors</span>${I}</button>
+    ${i.comp.map(x=>`<div class="box stack" style="gap:8px">
+      <div class="between"><h3 style="font-size:17px">${esc(x.n)}</h3><span class="src">${dot(x.w)}${x.w}</span></div>
+      <div class="rowx small" style="gap:14px"><span><b>${esc(x.pr)}</b></span><span>${x.r?x.r+' ★':'no rating'}</span><span class="muted">${x.rv?x.rv.toLocaleString('en')+' reviews':''}</span></div>
+      <div class="small" style="background:var(--soft);border-radius:10px;padding:8px 10px"><b>Weak spot:</b> ${esc(x.weak)}</div>${ext(x.w,i.id,'See it on '+x.w)}
+    </div>`).join('')}
+    <div class="box dark small"><b style="color:var(--lime)">Your angle:</b> ${esc(i.pitch)} <button style="color:var(--lime);font-weight:600" data-info="price">Price: ${esc(i.price)} ⓘ</button></div>`;
+  }
+  if(tab==='cust'){
+    const INT=[['Hot','Said “I would pay”'],['Hot','Asked where to buy'],['Warm','Asked for a solution'],['Warm','Complained twice'],['Warm','Liked 3 posts about it'],['Cold','Commented once']];
+    const ppl=i.ev.map((e,ix)=>({e,n:e.u,ix,p:e.p,x:e.x.slice(0,90)+(e.x.length>90?'…':''),in:[e.intent||'Warm',e.intent==='Hot'?'Asked for a solution':e.intent==='Cold'?'Mentioned it once':'Has this problem'],l:e.n,d:ago(e.at)})).sort((a,b)=>(b.in[0]==='Hot')-(a.in[0]==='Hot'));
+    const row=(o,k)=>`<div class="item" style="align-items:flex-start">${dot(o.p)}<div style="flex:1"><div class="between"><b class="small">${esc(o.n)}</b><span class="tag" style="height:22px;font-size:11px;${o.in[0]==='Hot'?'':o.in[0]==='Warm'?'background:#FFE08A':'background:var(--soft);color:var(--ink)'}">${o.in[0]}</span></div><span class="tiny" style="font-weight:600">${o.in[1]}</span><span class="muted tiny"> · ${esc(o.l)} · ${o.d}</span><p class="muted small" style="margin:2px 0 6px">${esc(o.x)}</p><div class="rowx" style="gap:8px"><button class="chip ${st.msg.includes(i.id+k)?'on':''}" data-msg="${i.id+k}">${st.msg.includes(i.id+k)?'Copied ✓':'Copy message'}</button><button class="chip" data-post="${o.ix}">See ${K[i.ev[o.ix].k].toLowerCase()}</button><a href="${eurl(o.e,i.id)}" target="_blank" rel="noopener" class="chip" style="display:inline-flex;align-items:center;gap:6px;text-decoration:none;color:inherit">${dot(o.p)}Open on ${o.p} ↗</a></div></div></div>`;
+    body=`<button class="box between small" data-info="cust" style="text-align:left"><span><b>${i.cust} people</b> complained in the last 7 days · <b>${Math.round(i.cust*.22)} hot</b>, ${Math.round(i.cust*.41)} warm. Best leads first.</span>${I}</button>
+    <div class="box"><div class="lbl">Your message (ready to send)</div><pre style="margin-top:6px">Hi! I saw your post about this. I'm starting something for exactly that: ${esc(i.pitch.split('.')[0].toLowerCase())}. Want to try it for free first?</pre></div>
+    <div class="box list" style="padding:2px 14px">${ppl.slice(0,2).map(row).join('')}</div>
+    ${isOpen(i)?`<div class="box list" style="padding:2px 14px">${ppl.slice(2).map((o,k)=>row(o,k+2)).join('')}</div><p class="muted small" style="margin:0">+ ${i.cust-6} more people</p>`:`<div class="lock"><div class="box list blur" style="padding:2px 14px">${ppl.slice(2,5).map((o,k)=>row(o,k+2)).join('')}</div><div class="over"><div class="box stack" style="gap:8px;max-width:270px;box-shadow:0 8px 30px rgba(0,0,0,.15)"><b>${i.cust-2} more people</b><span class="muted small">Claim this idea to see everyone.</span><button class="go" style="height:44px" data-a="claimInfo">See what claiming gives</button></div></div></div>`}`;
+  }
+  if(tab==='earn'){
+    body=`<div class="box stack" style="gap:8px"><div class="lbl">Someone already makes money with this</div><h3 style="font-size:19px">${esc(i.earn.n)}</h3><span class="src" style="align-self:flex-start">${dot(i.earn.w)}${i.earn.w}</span><button class="num" style="font-size:22px;display:flex;gap:6px;align-items:center" data-info="earn">${esc(i.earn.rev)} ${I}</button></div>
+    <div class="box stack small" style="gap:10px"><b>How to make a better version</b><ol class="steps"><li><span>Fix what competitors do badly: ${esc(i.comp[0].weak.toLowerCase())}.</span></li><li><span>Aim at the people in the Customers tab, not everyone.</span></li><li><span>Start small: ${esc(i.pitch)}</span></li></ol></div>
+    <button class="ghost" data-a="build">Get an AI prompt to build it</button>`;
+  }
+  return `<div class="stack">
+  <div class="between">${backBtn}<span class="muted small">${esc(i.cat)} · ${i.on?'Online':'Local'}</span><button class="icon" data-a="toggleSave" aria-label="Save idea">${ico('<path d="M6 3h12v18l-6-4-6 4z"/>',18).replace('fill="none"',st.saved.includes(i.id)?'fill="currentColor"':'fill="none"')}</button></div>
+  <div class="between" style="align-items:flex-start"><h1>${esc(i.t)}</h1><button class="dark" style="flex:none;width:62px;height:62px;border-radius:16px;display:grid;place-items:center;text-align:center" data-info="score"><span class="num" style="color:var(--lime);font-size:23px;line-height:1">${score(i)}<br><small style="font:500 10px Inter;color:#C9CCD3">score ⓘ</small></span></button></div>
+  <button data-a="toCust" style="background:var(--lime);color:#14161A;border-radius:18px;padding:14px;display:flex;align-items:center;gap:14px;width:100%">
+   <span class="num" style="font-size:40px;line-height:1">${i.cust}</span>
+   <span style="flex:1;text-align:left"><b>people already have this problem</b><br><span class="small">They asked for a solution in the last 7 days. Your first customers.</span></span>${ico('<path d="M9 5l7 7-7 7"/>',20)}</button>
+  ${c?`<div class="box dark small"><b style="color:var(--lime)">Claimed by you</b> <span class="muted">· ${left(i.id)} days left · hidden for others</span></div>`:''}
+  <div class="box stack" style="gap:10px;padding:0;overflow:hidden">
+   <div style="padding:14px 14px 0"><div class="lbl">THE PROBLEM</div><p style="margin:4px 0 0">${esc(i.prob)}</p></div>
+   <div style="padding:0 14px 14px"><div class="lbl">YOUR SOLUTION</div><p style="margin:4px 0 0;font-weight:600">${esc(i.sol)}</p></div>
+  </div>
+  <div class="kpi"><button data-info="mentions"><span class="num">${ment(i)}</span><span class="muted tiny">mentions ⓘ</span></button><button data-info="cost"><span class="num">${i.cost?'€'+i.cost:'Free'}</span><span class="muted tiny">to start ⓘ</span></button><button data-info="hrs"><span class="num">${i.hrs}h</span><span class="muted tiny">per week ⓘ</span></button></div>
+  </div>
+  <div class="tabs" role="tablist">${T.map(([k,l])=>`<button class="${tab===k?'on':''}" data-tab="${k}" role="tab" aria-selected="${tab===k}">${l}</button>`).join('')}</div>
+  <div class="stack">${body}</div>`;
+}
+
+function claim(){
+  const i=byId(cur);
+  return `<div class="stack"><div class="between">${backBtn}<span class="tag">€29 · one-off</span></div>
+  <h1>Claim “${esc(i.t)}”</h1>
+  <p class="muted small" style="margin:0">You get a 30-day head start on this idea. Here is exactly what you get and what happens.</p>
+  <div class="box stack" style="gap:12px"><h2 style="font-size:18px">What you get</h2>
+  ${[['Hidden for everyone else','For 30 days no other user sees this idea.'],['All '+i.cust+' customers','With their posts and a ready-made message.'],['Your interest page','An honest “coming soon” page to collect emails.'],['Starter kit','10 name ideas, a logo prompt, 5 TikTok scripts.'],['Your route to €1,000','One small task every day.']].map(([a,b])=>`<div class="rowx" style="align-items:flex-start;flex-wrap:nowrap;gap:10px"><span class="tick" style="background:var(--dark);border-color:var(--dark)">${ico(CHK,13,'#C6F432')}</span><span class="small"><b>${a}</b><br><span class="muted">${b}</span></span></div>`).join('')}</div>
+  <div class="box stack" style="gap:12px"><h2 style="font-size:18px">What happens, step by step</h2>
+  <ol class="steps small">
+  <li><span><b>Today, right after paying</b><br><span class="muted">The idea disappears for others. The full customer list opens.</span></span></li>
+  <li><span><b>Day 1 — pick a name</b><br><span class="muted">Choose from 10 names. We check if the website and TikTok name are free.</span></span></li>
+  <li><span><b>Day 2 — put your interest page online</b><br><span class="muted">Share it in your bio and send it to people who complained.</span></span></li>
+  <li><span><b>Day 3–7 — talk to people</b><br><span class="muted">Message 5 people a day with the ready-made message.</span></span></li>
+  <li><span><b>Week 2 — first customers</b><br><span class="muted">Deliver to the first 3 people by hand. Ask for a review.</span></span></li>
+  <li><span><b>Day 30 — decide</b><br><span class="muted">Keep it for €19 more, or let it go back to Discover.</span></span></li></ol></div>
+  <div class="box stack" style="gap:10px"><h2 style="font-size:18px">What you do yourself</h2>
+  <ol class="steps small"><li><span>Send the messages (about 15 minutes a day).</span></li><li><span>Make or buy the product (start cost: ${i.cost?'€'+i.cost:'free'}).</span></li><li><span>Deliver to your first customers.</span></li></ol></div>
+  <div class="box stack small" style="gap:6px"><b>Good to know</b><span class="muted">Claiming doesn’t make the idea legally yours. People outside the app can still start the same thing. You get a head start, not a patent.</span><span class="muted">Not happy within 7 days? You get your money back.</span></div>
+  </div>`;
+}
+function checkout(){
+  const i=byId(cur);
+  const m=[['ideal','iDEAL','Pay with your own bank'],['card','Card','Visa, Mastercard'],['apple','Apple Pay','Pay with your phone']];
+  return `<div class="stack"><div class="between">${backBtn}<span class="muted small">Step 2 of 3</span></div><h1>Checkout</h1>
+  <div class="box between"><span class="small"><b>Claim: ${esc(i.t)}</b><br><span class="muted">30 days exclusive</span></span><b>€29</b></div>
+  <div class="lbl">Pay with</div>
+  ${m.map(([k,l,s])=>`<button class="opt ${pay===k?'on':''}" data-pay="${k}"><span class="radio"></span><span class="small"><b>${l}</b><br><span class="muted">${s}</span></span></button>`).join('')}
+  <div class="box small muted">Demo: no real payment is made and no payment details are asked. In the real app this opens a secure page from a payment provider.</div></div>`;
+}
+function paying(){return `<div class="box" style="text-align:center;padding:60px 20px;margin-top:20px"><div class="spin"></div><h2 style="font-size:20px;margin-top:20px">Confirming payment…</h2><p class="muted small">Demo · nothing is charged</p></div>`}
+function claimed(){
+  const i=byId(cur);
+  return `<div class="stack">
+  <div class="box dark stack" style="gap:6px;text-align:center;padding:26px 16px"><span class="muted small">Step 3 of 3</span><span class="num" style="font-size:40px;color:var(--lime)">Claimed!</span><b>${esc(i.t)}</b><span class="muted small">Hidden for others for 30 days · receipt sent by email (demo)</span></div>
+  <h2 style="font-size:20px">Do this first</h2>
+  <div class="box list" style="padding:2px 14px">
+  ${[['1','Put your interest page online','See if people want it.','test'],['2','Message 5 people','The full list is open now.','cust'],['3','Start your route','One task a day until €1,000.','start']].map(([n,a,b,act])=>`<button class="item" data-a="${act}"><span class="num" style="width:28px;height:28px;border-radius:50%;background:var(--lime);color:#14161A;display:grid;place-items:center;flex:none;font-size:14px">${n}</span><span style="flex:1" class="small"><b>${a}</b><br><span class="muted">${b}</span></span>${ico('<path d="M9 5l7 7-7 7"/>',18)}</button>`).join('')}
+  </div>
+  <button class="dark" style="display:flex;justify-content:space-between;align-items:center;border-radius:14px;padding:12px 14px;width:100%" data-svc="site"><span class="small"><b style="color:var(--lime)">Want us to build your website?</b><br><span style="color:#B9BCC4">Ready in 5 days</span></span><b>€149 →</b></button>
+  <button class="ghost" data-a="home">Back to Discover</button></div>`;
+}
+function test(){
+  const i=byId(cur),t=st.tests[i.id]||{};
+  return `<div class="stack"><div class="between">${backBtn}<span class="muted small">Interest test · 7 days</span></div>
+  <h1>Do people want this?</h1>
+  <div class="box stack" style="gap:10px"><h2 style="font-size:17px">How it works</h2><ol class="steps small">
+  <li><span>We make an honest page: it says the product is <b>coming soon</b>.</span></li>
+  <li><span>Visitors can join an early list with their email. Nobody pays, nobody is promised a delivery date.</span></li>
+  <li><span>You share it in your TikTok bio and with people who complained.</span></li>
+  <li><span>After 7 days you look at how many joined. 20+ people from your target group = start making it.</span></li>
+  <li><span>When it is ready, you email the list first. They are your first customers.</span></li></ol></div>
+  <div class="lbl">Your page (preview)</div>
+  <div class="page"><div class="hd"><div style="font:700 21px 'Space Grotesk';line-height:1.15">${esc(i.t)}</div><div style="opacity:.8;font-size:14px;margin-top:6px">${esc(i.pitch)}</div></div>
+  <div style="padding:16px;display:flex;flex-direction:column;gap:10px"><span style="align-self:flex-start;background:#F4F3EE;border-radius:99px;padding:4px 10px;font-size:12px;font-weight:700">Coming soon</span><div style="font-size:14px">Sound familiar? “${esc((i.ev[0]||{x:i.prob}).x.replace(/[“”]/g,'').split('. ')[0])}.”</div><div style="font-size:14px">Join the early list: you hear first when it’s ready and get <b>20% off</b>.</div><span style="background:#C6F432;border-radius:99px;padding:12px;text-align:center;font-weight:700">Join the early list</span><span style="font-size:12px;color:#555">No payment. Unsubscribe anytime.</span></div></div>
+  ${!t.pub?`<button class="go" data-a="publish">Put my page online (demo)</button>`:!t.done?`<div class="box stack" style="gap:8px"><b class="small">Live at ${esc(i.id)}.idearadar.app (demo)</b><span class="muted small">Share the link and come back in 7 days.</span><button class="ghost" data-a="results">Skip ahead: show 7-day results</button></div>`:`
+  <div class="kpi"><div><span class="num">312</span><span class="muted tiny">visitors</span></div><div><span class="num">38</span><span class="muted tiny">joined</span></div><div><span class="num">12%</span><span class="muted tiny">joined rate</span></div></div>
+  <div class="box dark small stack" style="gap:6px"><b style="color:var(--lime)">Verdict: people want this.</b><span class="muted">38 people joined (goal: 20). Next: make a small first batch and offer it to this list.</span></div>
+  <button class="go" data-a="start">Start my route</button>`}
+  <button class="dark" style="display:flex;justify-content:space-between;align-items:center;border-radius:14px;padding:12px 14px;width:100%" data-svc="site"><span class="small"><b style="color:var(--lime)">Want a full website instead?</b><br><span style="color:#B9BCC4">We build it in 5 days</span></span><b>€149 →</b></button>
+  <p class="note">Example results</p></div>`;
+}
+const BN={meal:'Prepd',cv:'ClipCV',dog:'NoonWalk',budget:'FirstBudget',shoe:'FreshKicks',subs:'SubFix',plant:'PlantPing',tutor:'CrashCourse'};
+function preview(k,i){
+  const n=BN[i.id]||'YourBrand';
+  if(k==='logo')return `<div class="kpi">
+   <div style="background:#fff;border:1px solid #E3E1D9;align-items:center;justify-content:center;aspect-ratio:1;color:#14161A"><span style="width:34px;height:34px;border-radius:50%;background:#C6F432;display:grid;place-items:center;font:700 16px 'Space Grotesk'">${n[0]}</span><b style="font:700 13px 'Space Grotesk';margin-top:6px">${n}</b></div>
+   <div style="background:#14161A;align-items:center;justify-content:center;aspect-ratio:1"><span style="font:700 24px 'Space Grotesk';color:#fff">${n.slice(0,2).toLowerCase()}<span style="color:#C6F432">.</span></span></div>
+   <div style="background:#FFE08A;align-items:center;justify-content:center;aspect-ratio:1;color:#14161A"><b style="font:700 15px Georgia,serif;font-style:italic">${n}</b><span style="width:40px;height:3px;background:#14161A;margin-top:4px"></span></div></div>
+   <p class="muted tiny" style="margin:0">Example: 3 designs for “${n}”. You pick one.</p>`;
+  if(k==='site')return `<div class="page"><div class="hd"><div style="display:flex;justify-content:space-between;font-size:12px;opacity:.8"><b>${n}</b><span>Shop · About · Contact</span></div><div style="font:700 20px 'Space Grotesk';margin-top:14px;line-height:1.15">${esc(i.sol)}</div></div><div style="padding:14px;display:flex;flex-direction:column;gap:8px;font-size:13px"><span>✓ ${esc(i.how[0].split('(')[0])}</span><span>✓ Price: ${esc(i.price)}</span><span style="background:#C6F432;border-radius:99px;padding:10px;text-align:center;font-weight:700">Order now</span></div></div><p class="muted tiny" style="margin:0">Example of your 1-page site.</p>`;
+  if(k==='tiktok')return `<div class="kpi">${[i.prob.split(',')[0],'I fixed this for €'+(i.cost||5),'3 mistakes everyone makes'].map(h=>`<div style="background:linear-gradient(160deg,#2A2D34,#0E0F12);color:#fff;aspect-ratio:9/16;justify-content:center;text-align:center;font:700 12px Inter;padding:8px">${esc(h)}</div>`).join('')}</div><p class="muted tiny" style="margin:0">Example hooks for 3 of your 10 videos.</p>`;
+  return `<div class="box stack" style="gap:8px;background:var(--soft)"><div style="align-self:flex-end;background:#14161A;color:#fff;border-radius:14px 14px 4px 14px;padding:8px 12px;font-size:13px;max-width:85%">Hi! I saw your post about this. I’m starting ${esc(n)}: ${esc(i.pitch.split('.')[0].toLowerCase())}. Want to try it free?</div>${['Yes please! How much?','Sounds great, send me the link'].map(t=>`<div style="background:var(--card);border-radius:14px 14px 14px 4px;padding:8px 12px;font-size:13px;max-width:85%">${t}</div>`).join('')}</div><p class="muted tiny" style="margin:0">Example of the message and replies you get.</p>`;
+}
+let pix=0;
+const RP={'Not solved':[['@sam.k','Same here, nothing I tried works.','2d'],['@nina_r','Following. Need this too!','1d'],['@joeyb','If anyone finds a fix please share','20h']],
+ 'Partly solved':[['@mark.v','I use tape and a marker, works a bit.','2d'],['op','Tried that, it washes off after a day.','2d'],['@lisa.m','Would pay for a proper solution','1d']],
+ 'Open request':[['op','Still looking, budget is flexible.','1d'],['@freelance_tom','Sent you a DM','20h']]};
+function post(){
+  const i=byId(cur),e=i.ev[pix],v=sv(e),r=RP[v[0]]||RP['Not solved'];
+  return `<div class="stack"><div class="between">${backBtn}<span class="muted small">${e.p} · ${K[e.k]}</span><span style="width:40px"></span></div>
+  <div class="box stack" style="gap:10px">
+   <div class="rowx" style="gap:10px;flex-wrap:nowrap">${dot(e.p)}<span class="small"><b>${esc(e.u)}</b><br><span class="muted">${ago(e.at)}</span></span></div>
+   ${e.k==='video'?`<div class="vid" style="height:220px"><div class="play"><span style="width:60px;height:60px;border-radius:50%;background:rgba(255,255,255,.2);display:grid;place-items:center">${ico('<path d="M8 5v14l11-7z" fill="currentColor"/>')}</span></div></div>`:''}
+   ${e.s?`<span class="stars" aria-label="${e.s} of 5 stars">${'★'.repeat(e.s)}${'☆'.repeat(5-e.s)}</span>`:''}
+   <p style="margin:0;font-size:16px">${esc(e.x)}</p>
+   <span class="muted small">${esc(e.n)}</span>
+  </div>
+  <div class="box stack" style="gap:6px"><div class="between"><b class="small">Is it solved?</b><span class="tag" style="${v[0]==='Not solved'?'':'background:#FFE08A'}">${v[0]}</span></div><span class="small muted">${v[1]}</span></div>
+  <div class="box"><div class="lbl" style="margin-bottom:4px">Replies</div>
+   ${r.map(([u,t,a])=>`<div class="item" style="align-items:flex-start;border-top:1px solid var(--line)"><span class="dot" style="background:var(--soft);color:var(--ink)">${u==='op'?'OP':u[1].toUpperCase()}</span><span class="small" style="flex:1"><b>${u==='op'?esc(e.u)+' (poster)':u}</b> <span class="muted">· ${a} ago</span><br>${t}</span></div>`).join('')}
+  </div>
+  <div class="box stack" style="gap:8px"><b class="small">Talk to this person</b><pre>Hi! I saw your ${K[e.k].toLowerCase()} about this. I'm starting something for exactly that: ${esc(i.pitch.split('.')[0].toLowerCase())}. Want to try it for free?</pre><button class="ghost" data-msg="${i.id}p${pix}">Copy message</button></div>
+  <a class="go" style="display:grid;place-items:center;text-decoration:none" href="${eurl(e,i.id)}" target="_blank" rel="noopener">Open ${e.url?'this '+K[e.k].toLowerCase():'search'} on ${e.p} ↗</a>
+  ${e.url?'':`<p class="note">This is an example post, so the button opens a search on ${e.p}. Real posts open the exact comment.</p>`}</div>`;
+}
+function loading(){return failed?`<div class="box stack" style="margin-top:20px;text-align:center"><h2 style="font-size:20px">Can’t load the ideas</h2><p class="muted small" style="margin:0">${esc(failed)}</p></div>`:`<div class="box" style="text-align:center;padding:50px 20px;margin-top:20px"><div class="spin"></div><p class="muted small">Loading ideas…</p></div>`}
+const opts=(a,sel)=>a.map(x=>{const [v,l]=Array.isArray(x)?x:[x,x];return `<option value="${esc(v)}"${v===sel?' selected':''}>${esc(l)}</option>`}).join('');
+let loginMode='in';
+function login(){
+  return `<div class="stack"><div class="between">${backBtn}<span></span></div><h1>${loginMode==='up'?'Create your account':'Log in'}</h1>
+  <p class="muted small" style="margin:0">With an account you can claim ideas and keep your progress on all your devices.</p>
+  <form class="box stack" id="fLogin">
+   <label class="stack" style="gap:4px"><span class="lbl">Email</span><input name="email" type="email" autocomplete="email" required style="height:46px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg);color:inherit;font:16px Inter"></label>
+   <label class="stack" style="gap:4px"><span class="lbl">Password</span><input name="password" type="password" minlength="6" autocomplete="${loginMode==='up'?'new-password':'current-password'}" required style="height:46px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg);color:inherit;font:16px Inter"></label>
+   <button class="go" type="submit">${loginMode==='up'?'Create account':'Log in'}</button>
+   <button class="ghost" type="button" data-a="toggleLogin">${loginMode==='up'?'I already have an account':'New here? Create an account'}</button>
+   ${loginMode==='in'?'<button class="small muted" type="button" data-a="forgot" style="min-height:40px">Forgot password?</button>':''}
+  </form></div>`;
+}
+let instEvt=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEvt=e});
+function adminV(){
+  const io=ideas.map(i=>[i.id,i.t]);
+  const fld=(l,inp)=>`<label class="stack" style="gap:4px"><span class="lbl">${l}</span>${inp}</label>`;
+  const inp=(n,ph,t='text')=>`<input name="${n}" type="${t}" placeholder="${esc(ph)}" style="height:44px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--bg);color:inherit;font:16px Inter">`;
+  const sel=(n,a)=>`<select name="${n}" style="height:44px;border:1px solid var(--line);border-radius:10px;padding:0 8px;background:var(--bg);color:inherit;font:16px Inter">${opts(a)}</select>`;
+  return `<div class="stack"><div class="between">${backBtn}<span class="tag">Admin</span></div><h1>Add real data</h1>
+  <form class="box stack" id="fProof"><h2 style="font-size:18px">Add a real post</h2><p class="muted small" style="margin:0">Paste a real TikTok comment, Reddit post, review… with its link. It shows up in the app right away.</p>
+   ${fld('Idea',sel('idea',io))}
+   ${fld('Link to the exact comment or post',inp('url','https://www.tiktok.com/@…','url'))}
+   <div class="kpi" style="grid-template-columns:repeat(2,minmax(0,1fr))">${fld('Platform',sel('p',Object.keys(P)))}${fld('Type',sel('k',Object.entries(K)))}</div>
+   ${fld('Their words',`<textarea name="x" rows="3" placeholder="What they wrote" style="border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--bg);color:inherit;font:16px Inter"></textarea>`)}
+   <div class="kpi" style="grid-template-columns:repeat(2,minmax(0,1fr))">${fld('Name / handle',inp('u','@name'))}${fld('Likes / views',inp('n','e.g. 1.2K likes'))}</div>
+   <div class="kpi" style="grid-template-columns:repeat(2,minmax(0,1fr))">${fld('Posted on',inp('at','','date'))}${fld('Stars (reviews)',sel('s',[['0','—'],'1','2','3','4','5']))}</div>
+   <div class="kpi" style="grid-template-columns:repeat(2,minmax(0,1fr))">${fld('Solved?',sel('solved',['Not solved','Partly solved','Solved','Open request']))}${fld('Lead',sel('intent',['Hot','Warm','Cold']))}</div>
+   ${fld('Why (solved or not)',inp('why','e.g. replies only share the same problem'))}
+   <button class="go" type="submit">Save post</button></form>
+  <form class="box stack" id="fIdea"><h2 style="font-size:18px">Edit an idea</h2>
+   ${fld('Idea',sel('id',io))}
+   <div class="kpi" style="grid-template-columns:repeat(2,minmax(0,1fr))">${fld('Price text',inp('price','€15 per pack'))}${fld('Start cost (€)',inp('cost','50','number'))}</div>
+   <div class="kpi" style="grid-template-columns:repeat(2,minmax(0,1fr))">${fld('People with the problem',inp('cust','37','number'))}${fld('Trend %',inp('trend','212','number'))}</div>
+   <p class="muted tiny" style="margin:0">Leave a field empty to keep it.</p><button class="go" type="submit">Save changes</button></form>
+  ${SAMPLE?`<form class="box stack" id="fAI"><h2 style="font-size:18px">New idea with AI</h2><p class="muted small" style="margin:0">Paste 3–10 real complaints about one problem. Claude turns them into a full idea.</p>
+   <textarea name="txt" rows="6" placeholder="Paste complaints here, one per line" style="border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--bg);color:inherit;font:16px Inter"></textarea>
+   <button class="go" type="submit" id="aiBtn">Make idea</button><div id="aiOut"></div></form>`:''}
+  <div class="box stack small"><b>Clean up</b><button class="ghost" type="button" data-a="clearEx">Remove example posts of the selected idea above</button></div>
+  </div>`;
+}
+function service(){
+  const o=OFF[svc],done=st.ord&&st.ord.includes(svc);
+  return `<div class="stack"><div class="between">${backBtn}<span class="tag">€${o.p} · one-off</span></div><h1>${o.t}</h1>
+  <p class="muted small" style="margin:0">Short on time or skills? We do it for you. Ready in ${o.d} days.</p>
+  <div class="box stack" style="gap:10px"><h2 style="font-size:17px">Preview</h2>${preview(svc,byId(st.route||cur)||ideas[0])}</div>
+  <div class="box stack" style="gap:10px"><h2 style="font-size:17px">What you get</h2>${o.g.map(x=>`<div class="rowx small" style="flex-wrap:nowrap;gap:10px">${ico(CHK,16)}<span>${x}</span></div>`).join('')}</div>
+  <div class="box stack" style="gap:10px"><h2 style="font-size:17px">How it works for you</h2><ol class="steps small">${o.h.map(x=>`<li><span>${x}</span></li>`).join('')}</ol></div>
+  <div class="box small muted">Not happy after 2 rounds of changes? You get your money back.</div>
+  ${done?'<div class="box dark small"><b style="color:var(--lime)">Ordered (demo).</b> <span class="muted">We’ll email you the form.</span></div>':`<button class="go" data-a="order">Order for €${o.p} (demo)</button>`}<p class="note">Demo · no payment is made</p></div>`;
+}
+function build(){
+  const i=byId(cur);
+  const p=`Build a simple mobile-friendly website for "${i.t}". ${i.pitch} Include: a headline about the problem, 3 benefits, the price (${i.price}), an order form with name and email, and a short FAQ. Style: clean, bright, trustworthy.`;
+  return `<div class="stack"><div class="between">${backBtn}<span></span></div><h1>Build it with AI</h1>
+  <ol class="steps small"><li><span>Copy the prompt below.</span></li><li><span>Paste it into an AI website builder or chatbot.</span></li><li><span>Change the name and price to your own.</span></li></ol>
+  <pre id="prompt">${esc(p)}</pre><button class="go" data-copy="prompt">Copy prompt</button></div>`;
+}
+function radar(){
+  const r=[...ideas].sort((a,b)=>b.trend-a.trend);
+  return `<h1>Problem Radar</h1><p class="muted small" style="margin:6px 0 12px">Problems people complain about more and more this week</p>
+  <div class="box list" style="padding:2px 14px">${r.map((i,n)=>`<button class="item" data-open="${i.id}"><span class="num" style="width:20px">${n+1}</span><span style="flex:1" class="small"><b>${esc(i.t)}</b><br><span class="muted">${ment(i)} mentions</span></span><span class="tag">+${i.trend}%</span></button>`).join('')}</div>
+  <h2 style="font-size:20px;margin:22px 0 10px">Making money right now</h2>
+  <div class="box list" style="padding:2px 14px">${ideas.slice(0,5).map(i=>`<button class="item" data-open="${i.id}" data-tabgo="earn"><span style="flex:1" class="small"><b>${esc(i.earn.n)}</b><br><span class="muted">${esc(i.t)}</span></span><b class="small">${esc(i.earn.rev)}</b></button>`).join('')}</div><p class="note">Example data</p>`;
+}
+function route(){
+  if(!st.route)return `<h1>My route</h1><div class="box stack" style="text-align:center;padding:28px 16px;margin-top:14px;align-items:center"><p class="muted small" style="margin:0">No route yet. Open an idea and claim it, or run an interest test.</p><button class="go" data-nav="discover">Find an idea</button></div>`;
+  const i=byId(st.route),d=st.done.length,nx=steps.findIndex((s,n)=>!st.done.includes(n));
+  return `<div class="stack"><div><button class="muted small" data-open="${i.id}" style="min-height:30px">${esc(i.t)} →</button><h1 style="margin-top:2px">Road to your first €1,000</h1></div>
+  <div class="box dark stack" style="gap:8px"><div class="between"><span class="num" style="font-size:30px;color:var(--lime)">${d}/${steps.length}</span><span class="muted small">steps done</span></div><div class="prog"><b style="width:${d/steps.length*100}%"></b></div></div>
+  ${nx>=0?`<div class="box" style="border:2px solid var(--lime)"><div class="lbl">Today’s step</div><div style="font-size:17px;font-weight:700;margin:4px 0 10px">${steps[nx]}</div><button class="go" style="height:44px" data-step="${nx}">Mark as done</button></div>`:`<div class="box dark"><b style="color:var(--lime)">Route complete. You did it!</b></div>`}
+  <div class="box" style="padding:2px 14px">${steps.map((s,n)=>`<button class="item${st.done.includes(n)?' done':''}" data-step="${n}" style="${n?'border-top:1px solid var(--line)':''}"><span class="tick">${st.done.includes(n)?ico(CHK,13,'#C6F432'):''}</span><span class="t small">${s}</span></button>${Object.entries(OFF).filter(([k,o])=>o.after===n).map(([k,o])=>`<button class="dark" style="display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;border-radius:14px;padding:10px 12px;margin:2px 0 8px" data-svc="${k}"><span class="small"><span style="color:var(--lime);font-weight:700">No time? ${o.t}</span><br><span style="color:#B9BCC4">${st.ord&&st.ord.includes(k)?'Ordered ✓':'Ready in '+o.d+' days'}</span></span><b style="white-space:nowrap">€${o.p} →</b></button>`).join('')}`).join('')}</div>
+  <p class="note">The dark rows are optional services we do for you</p></div>`;
+}
+function me(){
+  const sv=ideas.filter(i=>st.saved.includes(i.id)),cl=ideas.filter(i=>mine(i.id));
+  const rows=(a,f)=>`<div class="box list" style="padding:2px 14px">${a.map(i=>`<button class="item" data-open="${i.id}"><span style="flex:1" class="small"><b>${esc(i.t)}</b><br><span class="muted">${f(i)}</span></span>${ico('<path d="M9 5l7 7-7 7"/>',18)}</button>`).join('')}</div>`;
+  return `<div class="stack"><h1>Me</h1>
+  <div class="box between small">${uid==='me'?'<span><b>Not logged in</b><br><span class="muted">Log in to claim ideas and save progress</span></span><button class="go" style="height:44px" data-a="login">Log in</button>':`<span><b>Logged in</b><br><span class="muted">${esc(myEmail)}</span></span><button class="ghost" style="height:40px" data-a="logout">Log out</button>`}</div>
+  ${matchMedia('(display-mode: standalone)').matches?'':'<button class="box between small" data-a="install" style="text-align:left"><span><b>Install the app</b><br><span class="muted">Put IdeaRadar on your desktop or home screen</span></span>'+ico('<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>',20)+'</button>'}
+  <button class="box between" data-a="pro" style="text-align:left"><span class="small"><b>${st.pro?'Pro member':'Free plan'}</b><br><span class="muted">${st.pro?'Everything unlocked':'See plans and what Pro adds'}</span></span>${ico('<path d="M9 5l7 7-7 7"/>',18)}</button>
+  <h2 style="font-size:18px">Claimed ideas</h2>${cl.length?rows(cl,i=>left(i.id)+' days left'):'<div class="box muted small">None yet.</div>'}
+  <h2 style="font-size:18px">Saved ideas</h2>${sv.length?rows(sv,i=>'IdeaScore '+score(i)):'<div class="box muted small">Swipe right on an idea to save it.</div>'}
+  <h2 style="font-size:18px">This week’s leaderboard</h2>
+  <div class="box list" style="padding:2px 14px">${[['1','Maya','candle shop','€412'],['2','Noah','sneaker cleaning','€365'],['3','Sofia','video CVs','€290'],['14','You',st.route?byId(st.route).t.toLowerCase():'no idea yet','€'+st.done.length*100]].map(([r,n,w,e])=>`<div class="item between small"><span><b>${r}. ${n}</b> <span class="muted">· ${esc(w)}</span></span><b>${e}</b></div>`).join('')}</div>
+  ${admin?'<button class="go" data-a="admin">Admin: add real posts and ideas</button>':''}
+  <button class="ghost" data-a="wipe">Reset my progress</button><p class="note">Example users and earnings</p></div>`;
+}
+function pro(){
+  return `<div class="stack"><div class="between">${backBtn}<span></span></div><h1>Plans</h1>
+  ${[['Free','€0',['Swipe and search all ideas','Proof and competitors','2 customers per idea']],['Pro','€19 / month',['Everything in Free','All customers for every idea','Unlimited interest pages','New ideas every day']],['Claim','€29 once',['One idea hidden for others for 30 days','Starter kit and route','Can be added to Free or Pro']]].map(([a,p,l])=>`<div class="box stack" style="gap:8px"><div class="between"><h2 style="font-size:19px">${a}</h2><b>${p}</b></div>${l.map(x=>`<div class="rowx small" style="flex-wrap:nowrap">${ico(CHK,16)}<span>${x}</span></div>`).join('')}</div>`).join('')}
+  ${st.pro?'<div class="box dark small"><b style="color:var(--lime)">You are on Pro (demo)</b></div>':'<button class="go" data-a="upgrade">Start Pro (demo)</button>'}<p class="note">Demo · no payment is made</p></div>`;
+}
+
+document.addEventListener('click',e=>{
+  if(e.target.id==='veil'){closeSheet();return}
+  const pc=e.target.closest('[data-post]');if(pc&&!e.target.closest('button[data-info],a')&&pc.tagName!=='BUTTON'){pix=+pc.dataset.post;go('post');return}
+  const b=e.target.closest('button');if(!b)return;const D=b.dataset;
+  if(moved&&b.closest('#card')){moved=false;return}
+  if(D.info){sheet(D.info,D.id);return}
+  if(D.svc){svc=D.svc;go('service');return}
+  if(D.post!==undefined&&!e.target.closest('a')){pix=+D.post;go('post');return}
+  if(D.a==='close'){closeSheet();return}
+  if(D.nav){hist=[];view=D.nav;render();scrollTo(0,0);return}
+  if(D.open){tab=D.tabgo||'how';evf='all';go('idea',D.open);return}
+  if(D.mode){st.mode=D.mode;save();render();return}
+  if(D.f){const k=D.f;st.on=st.on.includes(k)?st.on.filter(x=>x!==k):[...st.on.filter(x=>!((k==='online'&&x==='local')||(k==='local'&&x==='online'))),k];save();render();return}
+  if(D.tab){tab=D.tab;render();return}
+  if(D.evf){evf=D.evf;render();return}
+  if(D.pay){pay=D.pay;render();return}
+  if(D.step!==undefined){const n=+D.step;st.done=st.done.includes(n)?st.done.filter(x=>x!==n):[...st.done,n];save();render();if(st.done.includes(n))toast('Nice! Step done');return}
+  if(D.msg){const t=$('pre')?.textContent||'';try{navigator.clipboard.writeText(t).catch(()=>{})}catch(x){}if(!st.msg.includes(D.msg))st.msg.push(D.msg);save();render();toast('Message copied');return}
+  if(D.copy){const t=$('#'+D.copy).textContent;try{navigator.clipboard.writeText(t).then(()=>toast('Prompt copied'),()=>toast('Select the text to copy it'))}catch(x){toast('Select the text to copy it')}return}
+  const a=D.a,top=list().filter(i=>!st.seen.includes(i.id))[0];
+  if(a==='back'){const h=hist.pop();if(h){view=h[0];cur=h[1]}else view='discover';render();scrollTo(0,0)}
+  if(a==='skip'&&top)swipe(top.id,-1);
+  if(a==='save'&&top)swipe(top.id,1);
+  if(a==='toggleSave'){st.saved=st.saved.includes(cur)?st.saved.filter(x=>x!==cur):[...st.saved,cur];save();render();toast(st.saved.includes(cur)?'Saved':'Removed')}
+  if(a==='reset'){st.seen=[];st.on=[];st.q='';save();render()}
+  if(a==='orig')toast('In the real app this opens the original post');
+  if(a==='claimInfo')go('claim');
+  if(a==='toCust'){tab='cust';render();$('.tabs').scrollIntoView({behavior:'smooth'})}
+  if(a==='checkout')go('checkout');
+  if((a==='pay'||a==='order')&&uid==='me'){toast('Log in first to continue');loginMode='in';go('login');return}
+  if(a==='pay'){if(taken(cur)){toast('Someone just claimed this idea');return}view='paying';render();
+    const done=()=>{st.route=st.route||cur;save();hist=[];view='claimed';render();scrollTo(0,0)};
+    const at=new Date().toISOString();claims[cur]={by:uid,at};
+    setTimeout(()=>{if(DB)DB.doc('claims/'+cur).set({by:uid,at}).then(done,()=>{toast('Could not save the claim, try again');view='checkout';render()});else done()},1400)}
+  if(a==='test')go('test');
+  if(a==='build')go('build');
+  if(a==='cust'){tab='cust';go('idea')}
+  if(a==='publish'){st.tests[cur]={pub:true};save();render();toast('Your page is online (demo)')}
+  if(a==='results'){st.tests[cur]={pub:true,done:true};save();render()}
+  if(a==='start'){if(st.route!==cur){st.route=cur;st.done=[]}save();hist=[];view='route';render();scrollTo(0,0)}
+  if(a==='home'){hist=[];view='discover';render()}
+  if(a==='pro')go('pro');
+  if(a==='login'){loginMode='in';go('login')}
+  if(a==='toggleLogin'){loginMode=loginMode==='up'?'in':'up';render()}
+  if(a==='forgot'){const em=$('#fLogin [name=email]').value;if(!em){toast('Type your email first');return}IR_AUTH.reset(em).then(()=>toast('Check your email for a reset link'),x=>toast(x.message||'Could not send'))}
+  if(a==='logout'){IR_AUTH.signOut().then(()=>location.reload())}
+  if(a==='install'){if(instEvt){instEvt.prompt();instEvt=null}else sheet('install')}
+  if(a==='admin')go('admin');
+  if(a==='order'){st.ord=[...(st.ord||[]),svc];save();if(DB)DB.doc('orders/'+uid+'-'+svc+'-'+Date.now()).set({by:uid,svc,idea:st.route||cur||'',price:OFF[svc].p,at:new Date().toISOString()}).catch(()=>{});render();toast('Order placed (demo)')}
+  if(a==='upgrade'){st.pro=true;save();render();toast('Pro unlocked (demo)')}
+  if(a==='wipe'){try{localStorage.removeItem('ir3')}catch(x){}st=fresh();st.days=[dk];hist=[];view='discover';render();toast('Demo reset')}
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
+document.addEventListener('input',e=>{if(e.target.id==='q'){st.q=e.target.value;const pos=e.target.selectionStart;render();const q=$('#q');q.focus();try{q.setSelectionRange(pos,pos)}catch(x){}}});
+const DEF={comp:[],how:[],pt:[],buy:[],time:[],earn:{n:'Not checked yet',w:'Google',rev:'—',how:'—'},cust:0,trend:0,m:5,e:5,c:5,cost:0,hrs:5,price:'—',pitch:'',prob:'',sol:'',cat:'Other',on:true};
+function build(){ideas=rawIdeas.slice().sort((a,b)=>(a.order??99)-(b.order??99)).map(r=>{const i={...DEF,...r};i.ev=proofs.filter(p=>p.idea===i.id).sort((a,b)=>String(b.at).localeCompare(String(a.at)));return i})}
+function refresh(){if(!ready)return;render.soft=view==='admin';render()}
+document.addEventListener('submit',async e=>{e.preventDefault();const F=Object.fromEntries(new FormData(e.target));if(!DB&&e.target.id!=='fLogin'){toast('Not connected');return}
+  try{
+  if(e.target.id==='fLogin'){
+    try{if(loginMode==='up'){const on=await IR_AUTH.signUp(F.email,F.password);if(!on){toast('Check your email to confirm your account, then log in');loginMode='in';render();return}}else await IR_AUTH.signIn(F.email,F.password);location.reload()}
+    catch(x){toast(x.message||'Could not log in')}return}
+  if(e.target.id==='fProof'){
+    if(!F.x.trim()){toast('Add their words first');return}
+    if(F.url&&!/^https:\/\//.test(F.url)){toast('The link must start with https://');return}
+    const id=F.idea+'-'+Date.now();
+    await DB.doc('proof/'+id).set({idea:F.idea,p:F.p,k:F.k,u:F.u||'Anonymous',x:F.x.trim(),n:F.n||'',s:+F.s||0,url:F.url||'',at:F.at?new Date(F.at).toISOString():new Date().toISOString(),solved:F.solved,why:F.why||'',intent:F.intent,example:false});
+    e.target.reset();toast('Post saved ✓');
+  }
+  if(e.target.id==='fIdea'){
+    const up={};['price'].forEach(k=>{if(F[k])up[k]=F[k]});['cost','cust','trend'].forEach(k=>{if(F[k]!=='')up[k]=+F[k]});
+    if(!Object.keys(up).length){toast('Nothing to change');return}
+    await DB.doc('ideas/'+F.id).update(up);e.target.reset();toast('Idea updated ✓');
+  }
+  if(e.target.id==='fAI'){
+    const t=F.txt.trim();if(t.length<40){toast('Paste a few complaints first');return}
+    const b=$('#aiBtn');b.disabled=true;b.textContent='Thinking…';
+    const r=await SAMPLE.json(`You turn real online complaints into one small business idea for a young first-time founder with little money. Answer ONLY with JSON with these keys: t (short idea title), cat (one word category), on (true if it can be done online), prob (the problem in one sentence), sol (the solution in one sentence, starting with "You"), pitch (one sentence product description), price (suggested price text with €), cost (start cost in euros, number), hrs (hours per week, number), m, e, c (scores 1-10 for money, easy to start, low competition), trend (estimated weekly growth %, number), cust (number of complaints given), kw (2-3 word search keyword), how (array of 4-5 short steps), buy (array of [item, euros]), time (array of [task, hours]), pt (array of 2 [partner type, what they do, how to find them]), comp (array of 2 {n, w (platform), pr (price text), r (rating number or 0), rv (number of reviews or 0), weak}), earn ({n, w, rev, how}). Complaints:\n${t}`,{modelTier:'default'});
+    const id=(r.t||'idea').toLowerCase().replace(/[^a-z0-9]+/g,'-').slice(0,30)+'-'+Date.now().toString(36);
+    const clean={...r,id,order:rawIdeas.length,example:false};delete clean.ev;
+    await DB.doc('ideas/'+id).set(clean);
+    const lines=t.split(/\n+/).map(x=>x.trim()).filter(x=>x.length>10).slice(0,10);
+    for(const [k,x] of lines.entries()){await DB.doc('proof/'+id+'-'+k).set({idea:id,p:'Reddit',k:'comment',u:'Pasted complaint',x,n:'',s:0,url:'',at:new Date().toISOString(),solved:'Not solved',why:'Added from pasted text',intent:'Warm',example:false})}
+    b.disabled=false;b.textContent='Make idea';e.target.reset();toast('New idea saved ✓');
+    $('#aiOut').innerHTML='';const p=document.createElement('p');p.className='small';p.textContent='Added: '+(r.t||id)+'. Edit the platform and links of its posts by adding real posts above.';$('#aiOut').append(p);
+  }}catch(x){toast((x&&x.code==='rate_limited')?'Too many requests, wait a minute':'Could not save: '+((x&&x.message)||'error'));const b=$('#aiBtn');if(b){b.disabled=false;b.textContent='Make idea'}}
+});
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-a="clearEx"]');if(!b||!DB)return;const id=$('#fProof [name=idea]').value;const ex=proofs.filter(p=>p.idea===id&&p.example);
+  if(!ex.length){toast('No example posts left for this idea');return}
+  for(const p of ex){try{await DB.doc('proof/'+p.id).delete()}catch(x){}}toast('Removed '+ex.length+' example posts')});
+if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+(async()=>{
+  render();
+  const T=setTimeout(()=>{if(!ready){failed='The database did not answer. Check your connection and reopen the page.';render()}},10000);
+  if(!window.claude||!claude.use){clearTimeout(T);failed='Could not start the app. Reload the page.';render();return}
+  DB=await claude.use('db');
+  if(!DB){clearTimeout(T);failed='Could not connect. Check your internet and reload.';render();return}
+  USER=await claude.use('user');
+  if(USER){try{uid=await USER.id()||'me';myEmail=USER.email?await USER.email():''}catch(x){}try{admin=!!(await USER.isOwner()||await USER.canEdit())}catch(x){}}
+  claude.use('sample').then(x=>{SAMPLE=x;if(view==='admin')render()});
+  if(uid!=='me'){try{const m=await DB.doc('data/users/'+uid+'/state').get();if(m.exists){const d=m.data();st={...st,...d,days:[...new Set([...(d.days||[]),...st.days])]}}}catch(x){}}
+  let got=0;const mark=()=>{if(++got>=2&&!ready){ready=true;clearTimeout(T)}};
+  const rows=s=>s.docs.map(d=>({id:d.id,...d.data()}));
+  DB.collection('ideas').onSnapshot(sn=>{rawIdeas=rows(sn);build();mark();refresh()},er=>{failed='Could not read ideas.';render()});
+  DB.collection('proof').onSnapshot(sn=>{proofs=rows(sn);build();mark();refresh()},er=>{failed='Could not read posts.';render()});
+  DB.collection('claims').onSnapshot(sn=>{claims={};sn.docs.forEach(d=>claims[d.id]=d.data());refresh()},()=>{});
+})();
+}
+</script>
+</body>
+</html>
