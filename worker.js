@@ -130,6 +130,37 @@ async function stackExchange() {
   }
   return out;
 }
+// Mastodon: public hashtag timelines (free, no key)
+const MASTO_TAGS = ["rant", "frustrated", "annoyed", "help", "askfedi", "smallbusiness", "parenting", "students", "freelance", "fitness", "pets", "cooking", "money", "wishlist", "accessibility", "productivity"];
+async function mastodon() {
+  const out = [];
+  for (const tag of rot(MASTO_TAGS, 4, tick())) {
+    try {
+      const j = await getJSON("https://mastodon.social/api/v1/timelines/tag/" + tag + "?limit=40");
+      for (const p of j || []) {
+        const x = strip(p.content);
+        if (x.length < 40 || (p.language && p.language !== "en")) continue;
+        out.push(inbox("masto", p.id, { p: "Mastodon", k: "post", u: "Mastodon user", x: short(x), n: (p.favourites_count || 0) + " likes", url: p.url, at: p.created_at }));
+      }
+    } catch (e) { console.log("masto", e.message); }
+  }
+  return out;
+}
+// Lemmy: open Reddit-like forums (free, no key)
+async function lemmy() {
+  const out = [], t = tick();
+  for (const q of rot(PHRASES, 4, t)) {
+    try {
+      const j = await getJSON("https://lemmy.world/api/v3/search?type_=Comments&sort=TopYear&limit=50&q=" + encodeURIComponent(q));
+      for (const c of j.comments || []) {
+        const x = strip(c.comment && c.comment.content);
+        if (x.length < 40) continue;
+        out.push(inbox("lemmy", c.comment.id, { p: "Lemmy", k: "comment", u: "Lemmy user", x: short(x), n: ((c.counts && c.counts.score) || 0) + " points", url: c.comment.ap_id, at: c.comment.published }));
+      }
+    } catch (e) { console.log("lemmy", e.message); }
+  }
+  return out;
+}
 async function youtube(env) {
   if (!env.YOUTUBE_API_KEY) return [];
   const out = [];
@@ -269,10 +300,10 @@ Return JSON: {"nl":{...},"de":{...},"fr":{...},"es":{...},"pt":{...},"it":{...}}
   return 1;
 }
 async function think(env, extras = true) {
-  const items = await sbGet(env, "col=eq.inbox&data->>done=eq.false&select=path,data&order=updated_at.desc&limit=150");
+  const items = await sbGet(env, "col=eq.inbox&data->>done=eq.false&select=path,data&order=updated_at.asc&limit=150");
   if (!items.length) { if (!extras) return { added: 0, ideas: 0, note: "nothing new to process" }; const e = await enrich(env); return { added: 0, ideas: 0, enriched: e, translated: e ? 0 : await translate(env), note: "nothing new to process" }; }
   const ideas = await sbGet(env, "col=eq.ideas&select=path,data");
-  const list = ideas.map((r) => ({ id: r.data.id || r.path.split("/").pop(), t: r.data.t, prob: r.data.prob }));
+  const list = ideas.filter((r) => r.data.example !== true).map((r) => ({ id: r.data.id || r.path.split("/").pop(), t: r.data.t, prob: r.data.prob }));
   const prompt = `You help young first-time founders find small business ideas from real complaints.
 Existing ideas: ${JSON.stringify(list)}
 New complaints (index: text):
@@ -307,8 +338,9 @@ Numbers: cost = realistic euros to start, hrs = hours per week, mo = realistic e
 
 const STEPS = [
   ["Hacker News", hackerNews], ["Bluesky", bluesky], ["More for each idea", deepen], ["App Store", appStore], ["Stack Exchange", stackExchange],
-  ["YouTube and user posts", async (env) => (await youtube(env)).concat(await wall(env))], ["AI", null], ["TikTok, Instagram and Reddit", social],
+  ["YouTube and user posts", async (env) => (await youtube(env)).concat(await wall(env))], ["AI", null], ["TikTok, Instagram and Reddit", social], ["Mastodon", mastodon], ["Lemmy", lemmy],
 ];
+const FREE = [0, 1, 2, 3, 4, 5, 8, 9];
 const AI_STEP = 6, SOCIAL_STEP = 7;
 async function runStep(env, n) {
   const [name, fn] = STEPS[n];
@@ -348,7 +380,7 @@ async function getStatus(env) { try { const r = await sbGet(env, "path=eq." + ST
 async function background(env, opts = {}) {
   const st = await getStatus(env), t = tick(), log = [];
   const boost = opts.boost || (st.boostUntil && Date.now() < st.boostUntil);
-  const steps = [t % 6, (t + 3) % 6];
+  const steps = [FREE[t % FREE.length], FREE[(t + 4) % FREE.length]];
   const socialDue = env.SOCIAVAULT_API_KEY && ((opts.social && Date.now() - (st.lastSocial || 0) > 3 * 36e5) || (new Date().getUTCHours() === 7 && Date.now() - (st.lastSocial || 0) > 20 * 36e5));
   if (socialDue) steps.unshift(SOCIAL_STEP);
   let found = 0;
