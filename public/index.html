@@ -234,7 +234,7 @@ function discover(){
     <button class="round" data-a="skip" aria-label="Skip idea">${ico('<path d="M6 6l12 12M18 6L6 18"/>')}</button>
     <button class="go" data-open="${i.id}">See the proof</button>
     <button class="round" data-a="save" aria-label="Save idea">${ico('<path d="M6 3h12v18l-6-4-6 4z"/>')}</button>
-  </div><p class="note">${un.length} left · swipe right to save, left to skip · tap anything with ⓘ<br>Prototype · all ideas, people and numbers are examples</p>`;
+  </div><p class="note">${un.length} left · swipe right to save, left to skip · tap anything with ⓘ</p>`;
 }
 function drag(){const c=$('#card');if(!c)return;let x0=null,dx=0;
   c.addEventListener('pointerdown',e=>{x0=e.clientX;dx=0;moved=false;c.style.transition='none'});
