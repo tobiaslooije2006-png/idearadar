@@ -217,9 +217,16 @@ async function ai(env, prompt, fast) {
     return ((await r.json()).content || []).filter((c) => c.type === "text").map((c) => c.text).join("");
   }
   if (env.GEMINI_API_KEY) {
-    const r = await fetch("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", { method: "POST", headers: { Authorization: "Bearer " + env.GEMINI_API_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ model: env.AI_MODEL || (fast ? "gemini-2.5-flash-lite" : "gemini-2.5-flash"), response_format: { type: "json_object" }, messages: [{ role: "user", content: prompt }] }) });
-    if (!r.ok) throw new Error("ai " + r.status + " " + (await r.text()).slice(0, 200));
-    return (await r.json()).choices[0].message.content || "";
+    // Google retires old models; try current ones in order and skip any that answer 404.
+    const models = env.AI_MODEL ? [env.AI_MODEL] : fast ? ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-flash-lite-latest", "gemini-3.5-flash"] : ["gemini-3.5-flash", "gemini-3.6-flash", "gemini-flash-latest", "gemini-3.5-flash-lite"];
+    let last = "";
+    for (const model of models) {
+      const r = await fetch("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", { method: "POST", headers: { Authorization: "Bearer " + env.GEMINI_API_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ model, response_format: { type: "json_object" }, messages: [{ role: "user", content: prompt }] }) });
+      if (r.ok) return (await r.json()).choices[0].message.content || "";
+      last = "ai " + r.status + " " + model + " " + (await r.text()).slice(0, 160);
+      if (r.status !== 404 && r.status !== 400) break;
+    }
+    throw new Error(last);
   }
   throw new Error("no AI key set");
 }

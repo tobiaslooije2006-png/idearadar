@@ -2,6 +2,8 @@
 // Order: nl, de, fr, es, pt, it
 window.IR_LANGS = [["en", "English"], ["nl", "Nederlands"], ["de", "Deutsch"], ["fr", "Français"], ["es", "Español"], ["pt", "Português"], ["it", "Italiano"]];
 window.IR_DICT = {
+"Refresh": ["Verversen", "Aktualisieren", "Actualiser", "Actualizar", "Atualizar", "Aggiorna"],
+"Updated ✓": ["Bijgewerkt ✓", "Aktualisiert ✓", "Mis à jour ✓", "Actualizado ✓", "Atualizado ✓", "Aggiornato ✓"],
 "Runs by itself every {0} minutes, also when the app is closed.": ["Draait vanzelf elke {0} minuten, ook als de app dicht is.", "Läuft alle {0} Minuten von selbst, auch wenn die App zu ist.", "Tourne tout seul toutes les {0} minutes, même app fermée.", "Funciona solo cada {0} minutos, también con la app cerrada.", "Roda sozinho a cada {0} minutos, mesmo com o app fechado.", "Gira da solo ogni {0} minuti, anche ad app chiusa."],
 "Last round: {0} min ago · {1} found · {2} linked": ["Laatste ronde: {0} min geleden · {1} gevonden · {2} gekoppeld", "Letzte Runde: vor {0} Min. · {1} gefunden · {2} zugeordnet", "Dernier tour : il y a {0} min · {1} trouvées · {2} liées", "Última ronda: hace {0} min · {1} encontradas · {2} vinculadas", "Última rodada: há {0} min · {1} encontradas · {2} ligadas", "Ultimo giro: {0} min fa · {1} trovate · {2} collegate"],
 "Next round in about {0} min": ["Volgende ronde over ongeveer {0} min", "Nächste Runde in etwa {0} Min.", "Prochain tour dans environ {0} min", "Próxima ronda en unos {0} min", "Próxima rodada em cerca de {0} min", "Prossimo giro tra circa {0} min"],

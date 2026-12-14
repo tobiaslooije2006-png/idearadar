@@ -326,7 +326,7 @@ function adminV(){
   const S=colStatus||{},now=Date.now(),boostOn=S.boostUntil&&now<S.boostUntil;
   const since=S.lastRun?Math.floor((now-S.lastRun)/6e4):null,next=S.lastRun?Math.max(1,5-((now-S.lastRun)/6e4%5|0)):5;
   const left=inboxLeft,per=boostOn?300:450,eta=left?Math.ceil(left/per)*5:0;
-  return `<div class="stack"><div class="between">${backBtn}<span class="pill bg-p">Admin</span></div><h1>Collector</h1>
+  return `<div class="stack"><div class="between">${backBtn}<button class="chip row" style="gap:6px;height:42px" data-a="reload">${ico('<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>',18)}<span>Refresh</span></button></div><h1>Collector</h1>
   <div class="tiles"><div class="tile" style="min-height:0"><span class="label">Ideas</span><span class="num">${fmt(ideas.length)}</span></div><div class="tile" style="min-height:0"><span class="label">Real complaints</span><span class="num">${fmt(proofs.filter(p=>!p.example).length)}</span></div><div class="tile" style="min-height:0"><span class="label">Collected</span><span class="num">${fmt(inboxTotal)}</span></div><div class="tile" style="min-height:0"><span class="label">Waiting for AI</span><span class="num">${fmt(left)}</span></div></div>
   <div class="card stack" style="gap:8px"><div class="row">${ico(I.clock,18,'#34D399')}<b>Runs by itself every 5 minutes, also when the app is closed.</b></div>
    ${since!==null?`<p class="small muted">Last round: ${since} min ago · ${fmt(S.lastFound||0)} found · ${fmt(S.lastAdded||0)} linked</p><p class="small muted">Next round in about ${next} min</p>`:'<p class="small muted">No round yet.</p>'}
@@ -393,6 +393,7 @@ document.addEventListener('click',async e=>{
   if(a==='admin')go('admin');
   if(a==='logout'){try{await IR_AUTH.signOut()}catch(x){}try{localStorage.removeItem('ir5')}catch(x){}location.reload()}
   if(a==='runAll')runAll(t);
+  if(a==='reload'){t.disabled=true;await countNow();render();toast('Updated ✓')}
 });
 $('#veil').addEventListener('click',e=>{if(e.target.id==='veil')closeSheet()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
