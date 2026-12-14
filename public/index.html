@@ -298,11 +298,11 @@ function steps(i){
   const src=(i.srcs||[]).slice(0,3).join(', ')||'Reddit, TikTok';
   const partner=(i.pt&&i.pt[0]&&i.pt[0][0])||'';
   const E=[
-   {d:'Day 1',t:'Understand your customer',todo:['Read 10 of the real complaints in this app.','Write down 3 words people use for the problem (their words, not yours).','Write one sentence: "I help [who] with [problem]".'],done:'You can explain the problem in one sentence.',link:'problem'},
+   {d:'Day 1',svc:'logo',t:'Understand your customer',todo:['Read 10 of the real complaints in this app.','Write down 3 words people use for the problem (their words, not yours).','Write one sentence: "I help [who] with [problem]".'],done:'You can explain the problem in one sentence.',link:'problem'},
    {d:'Day 1',t:'Set your price',todo:['Open the competitors and write down what they charge.',`Your normal price: ${i.price||'€'+pn}.`,`Launch price for your first 10 customers: €${cut} (30% off). This makes saying yes easy.`],done:'You have one fixed price written down.',link:'competition'},
-   {d:'Day 2',t:'Make a simple sales page (30 min, free)',todo:['Use a free tool: Carrd, Google Forms or a Linktree.','Headline = the problem in their words.','3 bullets: what they get. Then the price and one button: "I want this".','Ask for name + email or phone. Nothing more.'],done:'You have a link that works on your phone.',tpl:{l:'Copy page text',x:`Tired of this? ${prob}.\n\n${sol}.\n\n✓ Fast and simple\n✓ Made for people like you\n✓ Launch price: €${cut} for the first 10 people\n\n[ I want this ]`}},
-   {d:'Day 2',t:'Message 20 people who have this problem',todo:[`Open the complaints in the app (${src}). Each one has a link.`,'Reply under their post or send a DM. Use the message below and change their name.','Keep a list: who you sent, who replied.'],done:'20 messages sent.',link:'problem',tpl:{l:'Copy message',x:`Hi! I saw your post about this: ${prob.toLowerCase()}. I'm starting something that fixes exactly that: ${sol.charAt(0).toLowerCase()+sol.slice(1)}. The first 10 people get it for €${cut}. Want me to send you the details?`}},
-   {d:'Day 3',t:'Post 3 short videos',todo:['TikTok or Reels, 15-30 seconds, film with your phone.','Start with the problem in the first 2 seconds (see hooks below).','End with: "Link in bio" (your sales page).'],done:'3 videos are online.',tpl:{l:'Copy 3 video hooks',x:`1. "If you ${prob.toLowerCase().replace(/^people |^users /,'')}, watch this."\n2. "Nobody talks about this problem… so I fixed it."\n3. "I read ${fmt(i.n||100)} complaints about this. Here's what everyone wants."`}},
+   {d:'Day 2',svc:'site',t:'Make a simple sales page (30 min, free)',todo:['Use a free tool: Carrd, Google Forms or a Linktree.','Headline = the problem in their words.','3 bullets: what they get. Then the price and one button: "I want this".','Ask for name + email or phone. Nothing more.'],done:'You have a link that works on your phone.',tpl:{l:'Copy page text',x:`Tired of this? ${prob}.\n\n${sol}.\n\n✓ Fast and simple\n✓ Made for people like you\n✓ Launch price: €${cut} for the first 10 people\n\n[ I want this ]`}},
+   {d:'Day 2',svc:'leads',t:'Message 20 people who have this problem',todo:[`Open the complaints in the app (${src}). Each one has a link.`,'Reply under their post or send a DM. Use the message below and change their name.','Keep a list: who you sent, who replied.'],done:'20 messages sent.',link:'problem',tpl:{l:'Copy message',x:`Hi! I saw your post about this: ${prob.toLowerCase()}. I'm starting something that fixes exactly that: ${sol.charAt(0).toLowerCase()+sol.slice(1)}. The first 10 people get it for €${cut}. Want me to send you the details?`}},
+   {d:'Day 3',svc:'tiktok',t:'Post 3 short videos',todo:['TikTok or Reels, 15-30 seconds, film with your phone.','Start with the problem in the first 2 seconds (see hooks below).','End with: "Link in bio" (your sales page).'],done:'3 videos are online.',tpl:{l:'Copy 3 video hooks',x:`1. "If you ${prob.toLowerCase().replace(/^people |^users /,'')}, watch this."\n2. "Nobody talks about this problem… so I fixed it."\n3. "I read ${fmt(i.n||100)} complaints about this. Here's what everyone wants."`}},
    {d:'Day 4',t:'Follow up',todo:['Answer everyone who replied within 1 hour.','Send one short follow-up to people who did not reply.','Ask: "What would make this a yes for you?"'],done:'Everyone got an answer or a follow-up.',tpl:{l:'Copy follow-up',x:`Hey, quick follow-up on my message. Still dealing with this? I have 3 spots left at €${cut}. Want one?`}},
    {d:'Day 5',t:'Get your first payment',todo:['Send a payment link: Tikkie, PayPal or a Stripe payment link.','Ask for the money before you deliver. Small amount, so it feels safe.','One payment = proof that the idea works.'],done:'Someone paid you. 🎉',tpl:{l:'Copy payment message',x:`Great! Here is the payment link for €${cut}: [link]. As soon as it's done I'll start for you and you'll have it within [x] days.`}},
    {d:'Week 2',t:'Deliver and ask for a review',todo:['Deliver what you promised, a bit better than expected.','Ask for a short review or a screenshot of their reaction.','Put the real review on your sales page.'],done:'You have 1 real review.',tpl:{l:'Copy review request',x:'Thanks again! Could you write 1-2 sentences about how it helped you? I would love to share it (only your first name).'}},
@@ -323,6 +323,23 @@ function steps(i){
   const D={'Day':'Dag','Week':'Week'};
   return E.map((e,k)=>({...e,...N[k],d:e.d.replace(/^(Day|Week)/,m=>D[m]),tpl:e.tpl?{l:N[k].tl||e.tpl.l,x:e.tpl.x}:null}));
 }
+const SVC_NL={logo:['Logo en naam','We maken 3 logo-opties en 5 naamideeën. Klaar in 2 dagen.'],site:['Wij maken je verkooppagina','Een website van één pagina met bestelknop. Klaar in 5 dagen.'],tiktok:['Wij maken 10 TikTok-video\'s','Scripts en video\'s over het probleem, klaar om te posten.'],leads:['Wij zoeken 50 klanten voor je','50 echte mensen met dit probleem, met een persoonlijk bericht per persoon.']};
+const SVC_EN={logo:['Logo and name','3 logo options and 5 name ideas. Ready in 2 days.'],site:['We build your sales page','A one-page website with an order button. Ready in 5 days.'],tiktok:['We make 10 TikTok videos','Scripts and videos about the problem, ready to post.'],leads:['We find 50 customers for you','50 real people with this problem, with a personal message for each.']};
+function svcCard(k,id,nl){const o=SVC[k],t=(nl?SVC_NL:SVC_EN)[k];return `<button data-id="${esc(id)}" data-sheetfor="svc:${k}" style="display:flex;gap:12px;align-items:center;width:100%;text-align:left;border-radius:14px;padding:12px;background:linear-gradient(135deg,rgba(91,124,255,.18),rgba(139,92,246,.18));border:1px solid rgba(139,92,246,.4)"><span style="width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,var(--pri),var(--pri2));display:grid;place-items:center;flex:none">${ico(I.bolt,18,'#fff')}</span><span style="flex:1"><span class="tiny" style="color:#C4B5FD;font-weight:700">${nl?'GEEN TIJD? WIJ DOEN HET':'NO TIME? WE DO IT'}</span><br><b>${t[0]}</b><br><span class="tiny muted">${t[1]}</span></span><b style="white-space:nowrap">${eur(o.p)}</b></button>`}
+function makeSell(i,nl){
+  const m=i.make||{},sl=i.sell||{},L=a=>(Array.isArray(a)?a:[]).filter(Boolean);
+  const what=m.what||i.sol||'',mvp=L(m.mvp).length?L(m.mvp):L(i.how).slice(0,3),tools=L(m.tools),where=L(sl.where).length?L(sl.where):(i.srcs||[]).slice(0,3).map(x=>(nl?'Mensen die klagen op ':'People complaining on ')+x);
+  const row=(t,v)=>v?`<div class="row small" style="align-items:flex-start;gap:8px"><span style="color:var(--pri);flex:none">•</span><span>${esc(v)}</span></div>`:'';
+  return `<div class="stack" style="gap:10px" data-raw>
+   <div style="border-radius:16px;padding:14px;background:var(--s2)"><div class="label" style="color:var(--good)">${nl?'Wat je maakt':'What you make'}</div><p style="margin:6px 0 8px;font-weight:600">${esc(what)}</p>
+    ${mvp.length?`<div class="tiny muted" style="margin-bottom:4px">${nl?'Eerste versie:':'First version:'}</div>${mvp.map(x=>row('',x)).join('')}`:''}
+    ${tools.length?`<div class="row wrap" style="gap:6px;margin-top:8px">${tools.map(x=>`<span class="pill bg-p">${esc(x)}</span>`).join('')}</div>`:''}
+    ${m.time?`<p class="tiny muted" style="margin-top:8px">${nl?'Tijd:':'Time:'} ${esc(m.time)}</p>`:''}</div>
+   <div style="border-radius:16px;padding:14px;background:var(--s2)"><div class="label" style="color:#9DB0FF">${nl?'Hoe je het verkoopt':'How you sell it'}</div>
+    ${sl.who?`<p class="small" style="margin:6px 0 4px"><b>${nl?'Eerste klanten:':'First customers:'}</b> ${esc(sl.who)}</p>`:''}
+    ${sl.offer?`<p class="small" style="margin:4px 0"><b>${nl?'Aanbod:':'Offer:'}</b> ${esc(sl.offer)}</p>`:''}
+    <div class="tiny muted" style="margin:6px 0 4px">${nl?'Waar je ze vindt:':'Where to find them:'}</div>${where.map(x=>row('',x)).join('')}
+    ${sl.pitch?`<p class="small" style="margin-top:8px;font-style:italic">“${esc(sl.pitch)}”</p>`:''}</div></div>`}
 function plan(){
   const ids=Object.keys(st.plans).filter(byId);
   if(!ids.length)return `<div class="stack"><div><div class="label">My plan</div><h1>No plan yet</h1></div><div class="card stack" style="text-align:center;padding:28px 18px"><p class="muted">Open an idea and tap “Start this business”. You get a clear step-by-step plan here.</p><button class="btn" data-nav="discover">Find an idea</button></div></div>`;
@@ -331,6 +348,7 @@ function plan(){
    return `<div class="card stack" style="gap:12px"><div class="between"><button style="text-align:left" data-open="${esc(id)}"><h2 data-raw>${esc(i.t)}</h2><span class="tiny muted">${d.length} of ${s.length} done</span></button><span class="pill bg-p">${Math.round(d.length/s.length*100)}%</span></div>
    <div class="bar"><b style="width:${d.length/s.length*100}%;background:linear-gradient(90deg,var(--pri),var(--pri2))"></b></div>
    ${!c?`<button class="btn2" data-a="claimInfo" data-id="${esc(id)}">${ico(I.lock,16)} Claim this idea so nobody else takes it</button>`:mineC?'<span class="pill bg-g">'+ico(I.lock,14)+' Claimed by you</span>':''}
+   ${makeSell(i,nl)}
    <div class="stack" style="gap:8px" data-raw>${s.map((x,n)=>{const dn=d.includes(n),op=open===n;return `<div style="border:1px solid ${op?'var(--pri)':'var(--line)'};border-radius:16px;background:${op?'rgba(91,124,255,.06)':'transparent'}">
      <div class="row" style="padding:12px 12px 12px 12px;align-items:flex-start"><button class="check" style="${dn?'background:var(--good);border-color:var(--good)':''}" data-step="${esc(id)}|${n}" aria-label="${nl?'Stap afvinken':'Mark step done'}">${dn?ico(I.check,15,'#0A0C10'):''}</button>
       <button style="flex:1;text-align:left" data-openstep="${esc(id)}|${n}"><span class="tiny" style="color:#9DB0FF;font-weight:700">${esc(x.d)}${n===nx?(nl?' · VOLGENDE':' · NEXT'):''}</span><br><span style="font-weight:700;${dn?'text-decoration:line-through;color:var(--mute)':''}">${esc(x.t)}</span></button>${ico(op?'<path d="M6 15l6-6 6 6"/>':'<path d="M6 9l6 6 6-6"/>',18,'#8C94A6')}</div>
@@ -338,6 +356,7 @@ function plan(){
       <div class="small" style="background:rgba(52,211,153,.1);border-radius:10px;padding:8px 10px"><b class="g">${nl?'Klaar als:':'Done when:'}</b> ${esc(x.done)}</div>
       ${x.tpl?`<pre id="tpl-${esc(id)}-${n}" style="white-space:pre-wrap;background:var(--s2);border-radius:12px;padding:10px;font:13px/1.45 Inter,sans-serif;margin:0">${esc(x.tpl.x)}</pre><button class="btn2" data-copy="tpl-${esc(id)}-${n}">${esc(x.tpl.l)}</button>`:''}
       ${x.link?`<button class="btn2" data-id="${esc(id)}" data-sheetfor="${x.link}">${x.link==='problem'?(nl?'Open de echte klachten':'Open the real complaints'):(nl?'Open de concurrenten':'Open the competitors')} →</button>`:''}
+      ${x.svc?svcCard(x.svc,id,nl):''}
       ${!dn?`<button class="btn" style="height:48px" data-step="${esc(id)}|${n}">${ico(I.check,18)} ${nl?'Klaar, volgende stap':'Done, next step'}</button>`:''}</div>`:''}</div>`}).join('')}</div>
    <div class="label" style="margin-top:4px">No time? We do it for you</div>
    <div class="stack" style="gap:8px">${Object.entries(SVC).map(([k,o])=>`<button class="btn2" style="justify-content:space-between;padding:0 14px" data-id="${esc(id)}" data-sheetfor="svc:${k}"><span>${o.t}</span><b>${eur(o.p)}</b></button>`).join('')}</div></div>`}).join('')}</div>`;
@@ -355,15 +374,15 @@ function me(){
 }
 function adminV(){
   const S=colStatus||{},now=Date.now(),boostOn=S.boostUntil&&now<S.boostUntil;
-  const since=S.lastRun?Math.floor((now-S.lastRun)/6e4):null,next=S.lastRun?Math.max(1,5-((now-S.lastRun)/6e4%5|0)):5;
-  const left=inboxLeft,per=boostOn?300:450,eta=left?Math.ceil(left/per)*5:0;
+  const since=S.lastRun?Math.floor((now-S.lastRun)/6e4):null,next=S.lastRun?Math.max(1,2-((now-S.lastRun)/6e4%2|0)):2;
+  const left=inboxLeft,per=boostOn?300:150,eta=left?Math.ceil(left/per)*2:0;
   return `<div class="stack"><div class="between">${backBtn}<button class="chip row" style="gap:6px;height:42px" data-a="reload">${ico('<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>',18)}<span>Refresh</span></button></div><h1>Collector</h1>
   <div class="tiles"><div class="tile" style="min-height:0"><span class="label">Ideas</span><span class="num">${fmt(ideas.length)}</span></div><div class="tile" style="min-height:0"><span class="label">Real complaints</span><span class="num">${fmt(proofs.filter(p=>!p.example).length)}</span></div><div class="tile" style="min-height:0"><span class="label">Collected</span><span class="num">${fmt(inboxTotal)}</span></div><div class="tile" style="min-height:0"><span class="label">Waiting for AI</span><span class="num">${fmt(left)}</span></div></div>
-  <div class="card stack" style="gap:8px"><div class="row">${ico(I.clock,18,'#34D399')}<b>Runs by itself every 5 minutes, also when the app is closed.</b></div>
+  <div class="card stack" style="gap:8px"><div class="row">${ico(I.clock,18,'#34D399')}<b>Runs by itself every 2 minutes, also when the app is closed.</b></div>
    ${since!==null?`<p class="small muted">Last round: ${since} min ago · ${fmt(S.lastFound||0)} found · ${fmt(S.lastAdded||0)} linked</p><p class="small muted">Next round in about ${next} min</p>`:'<p class="small muted">No round yet.</p>'}
    ${left?`<p class="small"><b>Ready in about ${eta} min</b></p>`:`<p class="small g"><b>All complaints are read ✓</b></p>`}
    ${S.aiErr?`<p class="small b">AI problem: <span data-raw>${esc(S.aiErr)}</span></p>`:''}</div>
-  <div class="card stack"><b>Collect everything now</b><p class="small muted">Turbo for 1 hour: twice as many sources per round, plus TikTok, Instagram and Reddit. You can close the app.</p>
+  <div class="card stack"><b>Collect everything now</b><p class="small muted">Turbo for 1 hour: the AI reads twice as fast, plus TikTok, Instagram and Reddit. You can close the app.</p>
   <button class="btn" data-a="runAll" ${running||boostOn?'disabled':''}>${running?'<span class="spin" style="width:20px;height:20px;border-width:3px;margin:0"></span> Busy…':boostOn?`Turbo is on · ${Math.ceil((S.boostUntil-now)/6e4)} min left`:ico(I.bolt,18)+' Collect now'}</button><p id="colOut" class="small muted" data-raw>${esc(colLog)}</p></div>
   <div class="card stack" style="gap:6px"><b>What is “Waiting for AI”?</b><p class="small muted">The app first grabs posts from the internet. That is a pile of unsorted posts. Then the AI reads every post: is this a real complaint? Which idea does it belong to? Only then does it show up in the app. “Waiting for AI” is the part of the pile the AI has not read yet.</p></div>
   </div>`;
@@ -436,7 +455,7 @@ document.addEventListener('submit',async e=>{e.preventDefault();if(e.target.id!=
   catch(x){toast(x.message||'Could not log in')}});
 let running=false,colStatus=null;
 // Owner's app translates ideas that have no translation yet (the server also does this)
-let SAMPLE=null,trBusy=false;const TRK=['t','cat','prob','sol','pitch','gap','gaps','risk','how','skills','price','buy','time','pt','comp','earn','players'];
+let SAMPLE=null,trBusy=false;const TRK=['t','cat','prob','sol','pitch','gap','gaps','risk','how','skills','price','buy','time','pt','comp','earn','players','make','sell'];
 async function autoTranslate(){
   if(trBusy||!SAMPLE||!DB)return;trBusy=true;
   try{for(const r of rawIdeas.filter(r=>r.example!==true&&!(r.tr&&r.tr.it&&r.tr.nl))){

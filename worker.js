@@ -100,7 +100,7 @@ async function deepen(env) {
 async function appStore(env) {
   const out = [];
   let terms = APP_TERMS;
-  try { const ideas = await sbGet(env, "col=eq.ideas&select=data"); terms = [...new Set(ideas.map((r) => r.data.kw).filter(Boolean).concat(APP_TERMS))].slice(0, 6); } catch (e) {}
+  try { const ideas = await sbGet(env, "col=eq.ideas&select=data"); terms = [...new Set(ideas.map((r) => r.data.kw).filter(Boolean).concat(APP_TERMS))].slice(0, 4); } catch (e) {}
   for (const t of terms) {
    try {
     const s = await getJSON("https://itunes.apple.com/search?entity=software&limit=1&country=us&term=" + encodeURIComponent(t));
@@ -119,7 +119,8 @@ async function appStore(env) {
 }
 async function stackExchange() {
   const out = [];
-  for (const site of ["softwarerecs", "webapps"]) {
+  const SE_SITES = ["softwarerecs", "webapps", "superuser", "android", "apple", "money", "freelancing", "cooking", "fitness", "parenting", "pets", "travel", "diy", "pm", "workplace", "academia", "gardening", "photo", "music", "bicycles"];
+  for (const site of rot(SE_SITES, 5, tick())) {
     let j = {};
     try { j = await getJSON("https://api.stackexchange.com/2.3/questions?order=desc&sort=creation&pagesize=25&filter=withbody&site=" + site); } catch (e) { console.log("se", e.message); }
     for (const q of j.items || []) {
@@ -235,14 +236,14 @@ const parse = (t) => { t = String(t).replace(/^```(json)?/i, "").replace(/```\s*
 const slug = (t) => String(t || "idea").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) + "-" + Date.now().toString(36);
 
 async function enrich(env) {
-  const ideas = (await sbGet(env, "col=eq.ideas&select=path,data")).filter((r) => r.data.auto && !r.data.gap);
+  const ideas = (await sbGet(env, "col=eq.ideas&select=path,data")).filter((r) => r.data.auto && (!r.data.gap || !r.data.make));
   if (!ideas.length) return 0;
   const r = ideas[0], d = r.data;
   const ev = await sbGet(env, "col=eq.proof&data->>idea=eq." + encodeURIComponent(d.id) + "&select=data&limit=25");
   const prompt = `A young first-time founder with little money looks at this business idea: ${JSON.stringify({ t: d.t, prob: d.prob, sol: d.sol, price: d.price })}
 Real complaints about the problem:
 ${ev.map((e) => "- " + String(e.data.x).slice(0, 220)).join("\n")}
-Return JSON with: {"cost":0,"buy":[["item",0]],"hrs":0,"time":[["task",0]],"price":"price text with €","comp":[{"n":"real competitor name","w":"where","pr":"price","weak":"weak spot"}],"players":{"n":0,"level":"Low|Medium|High","note":"how you estimated"},"gap":"the single best opening in one sentence","gaps":["2-4 concrete openings based on the complaints"],"risk":"biggest risk","skills":["2-4 skills"],"diff":"Easy|Medium|Hard","mo":0,"earn":{"n":"who","w":"platform","rev":"estimate","how":"how estimated"},"pt":[["partner type","what they do","how to find them"]],"how":["4-5 short concrete steps"],"kw":"2-3 word keyword"}
+Return JSON with: {"cost":0,"buy":[["item",0]],"hrs":0,"time":[["task",0]],"price":"price text with €","comp":[{"n":"real competitor name","w":"where","pr":"price","weak":"weak spot"}],"players":{"n":0,"level":"Low|Medium|High","note":"how you estimated"},"gap":"the single best opening in one sentence","gaps":["2-4 concrete openings based on the complaints"],"risk":"biggest risk","skills":["2-4 skills"],"diff":"Easy|Medium|Hard","mo":0,"earn":{"n":"who","w":"platform","rev":"estimate","how":"how estimated"},"pt":[["partner type","what they do","how to find them"]],"how":["4-5 short concrete steps"],"kw":"2-3 word keyword","make":{"what":"exactly what the founder makes or offers, in one or two plain sentences","mvp":["3-5 concrete things to build or prepare for the first version"],"tools":["2-4 cheap or free tools to make it, e.g. Canva, Shopify, Notion"],"time":"how long the first version takes, e.g. 1 weekend"},"sell":{"who":"the exact first customers","where":["3-4 concrete places to find them online or offline"],"offer":"the first offer in one sentence","pitch":"one-sentence pitch in plain words"}}
 Be realistic and conservative. mo = euros per month after 3 months for a beginner. Name real competitors only.`;
   const x = parse(await ai(env, prompt));
   const keep = {};
@@ -252,7 +253,7 @@ Be realistic and conservative. mo = euros per month after 3 months for a beginne
   return 1;
 }
 const LANGS = ["nl", "de", "fr", "es", "pt", "it"];
-const TR_KEYS = ["t", "cat", "prob", "sol", "pitch", "gap", "gaps", "risk", "how", "skills", "price", "buy", "time", "pt", "comp", "earn", "players"];
+const TR_KEYS = ["t", "cat", "prob", "sol", "pitch", "gap", "gaps", "risk", "how", "skills", "price", "buy", "time", "pt", "comp", "earn", "players", "make", "sell"];
 async function translate(env) {
   const ideas = (await sbGet(env, "col=eq.ideas&select=path,data")).filter((r) => r.data.auto && r.data.gap && !(r.data.tr && r.data.tr.it));
   if (!ideas.length) return 0;
@@ -347,14 +348,13 @@ async function getStatus(env) { try { const r = await sbGet(env, "path=eq." + ST
 async function background(env, opts = {}) {
   const st = await getStatus(env), t = tick(), log = [];
   const boost = opts.boost || (st.boostUntil && Date.now() < st.boostUntil);
-  const steps = [t % 6];
-  if (boost) steps.push((t + 3) % 6);
+  const steps = [t % 6, (t + 3) % 6];
   const socialDue = env.SOCIAVAULT_API_KEY && ((opts.social && Date.now() - (st.lastSocial || 0) > 3 * 36e5) || (new Date().getUTCHours() === 7 && Date.now() - (st.lastSocial || 0) > 20 * 36e5));
   if (socialDue) steps.unshift(SOCIAL_STEP);
   let found = 0;
   for (const n of steps) { const r = await runStep(env, n); found += r.found || 0; log.push(r.step + ": " + (r.error ? "error " + r.error.slice(0, 60) : (r.found || 0))); }
   let added = 0, made = 0, aiErr = "";
-  const rounds = steps.length > 1 ? 2 : 3;
+  const rounds = boost ? 2 : 1;
   for (let i = 0; i < rounds; i++) {
     try { const r = await think(env, i === 0); added += r.added || 0; made += r.ideas || 0; if (r.note) break; }
     catch (e) { aiErr = String(e.message || e).slice(0, 120); break; }
