@@ -312,6 +312,22 @@ async function social(env) {
         }
       }
     } catch (e) { console.log("youtube", e.message); }
+    // TikTok Shop: 1-3 star reviews of the best matching product (what buyers still miss)
+    try {
+      const s = await sv(env, "tiktok-shop/search", { query: kw, region: "US" });
+      const list = [s.products, s.product_list, s.items, s.data, s].map(vals).find((l) => l.some((x) => x && x.product_id)) || [];
+      const prod = list.find((x) => x && x.product_id);
+      if (prod) {
+        const purl = (prod.seo_url && prod.seo_url.canonical_url) || "";
+        const r = await sv(env, "tiktok-shop/product-reviews", { product_id: prod.product_id });
+        for (const rv of vals(r.product_reviews)) {
+          const stars = +rv.review_rating || 0;
+          const x = strip(rv.review_text);
+          if (!stars || stars > 3 || x.length < 25) continue;
+          out.push(inbox("tts", rv.review_id, { p: "TikTok Shop", k: "review", u: "Review of " + (rv.product_name || prod.title || "a product").slice(0, 60), x: short(x), n: stars + " stars", s: stars, url: purl, at: rv.review_time ? new Date(+rv.review_time).toISOString() : now() }));
+        }
+      }
+    } catch (e) { console.log("tiktok shop", e.message); }
   }
   return out;
 }
@@ -414,7 +430,7 @@ Numbers: cost = realistic euros to start, hrs = hours per week, mo = realistic e
 
 const STEPS = [
   ["Hacker News", hackerNews], ["Bluesky", bluesky], ["More for each idea", deepen], ["App Store", appStore], ["Stack Exchange", stackExchange],
-  ["YouTube and user posts", async (env) => (await youtube(env)).concat(await wall(env))], ["AI", null], ["TikTok, Instagram, Reddit, X and YouTube", social], ["Mastodon", mastodon], ["Lemmy", lemmy], ["Reddit (free)", redditFree], ["GitHub", githubIssues],
+  ["YouTube and user posts", async (env) => (await youtube(env)).concat(await wall(env))], ["AI", null], ["TikTok, TikTok Shop, Instagram, Reddit, X and YouTube", social], ["Mastodon", mastodon], ["Lemmy", lemmy], ["Reddit (free)", redditFree], ["GitHub", githubIssues],
 ];
 const FREE = [0, 1, 2, 3, 4, 5, 8, 9, 10, 11];
 const AI_STEP = 6, SOCIAL_STEP = 7;
