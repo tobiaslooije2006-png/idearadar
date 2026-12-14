@@ -224,7 +224,8 @@ async function ai(env, prompt, fast) {
       const r = await fetch("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", { method: "POST", headers: { Authorization: "Bearer " + env.GEMINI_API_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ model, response_format: { type: "json_object" }, messages: [{ role: "user", content: prompt }] }) });
       if (r.ok) return (await r.json()).choices[0].message.content || "";
       last = "ai " + r.status + " " + model + " " + (await r.text()).slice(0, 160);
-      if (r.status !== 404 && r.status !== 400) break;
+      if (r.status === 401 || r.status === 403) break; // wrong key: other models will not help
+      if (r.status === 503 || r.status === 500) await new Promise((ok) => setTimeout(ok, 1500));
     }
     throw new Error(last);
   }
