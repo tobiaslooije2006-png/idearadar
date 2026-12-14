@@ -342,24 +342,25 @@ const parse = (t) => { t = String(t).replace(/^```(json)?/i, "").replace(/```\s*
 const slug = (t) => String(t || "idea").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) + "-" + Date.now().toString(36);
 
 async function enrich(env) {
-  const ideas = (await sbGet(env, "col=eq.ideas&select=path,data")).filter((r) => r.data.auto && (!r.data.gap || !r.data.make));
+  const ideas = (await sbGet(env, "col=eq.ideas&select=path,data")).filter((r) => r.data.auto && (!r.data.gap || !r.data.make || !r.data.explain));
   if (!ideas.length) return 0;
   const r = ideas[0], d = r.data;
   const ev = await sbGet(env, "col=eq.proof&data->>idea=eq." + encodeURIComponent(d.id) + "&select=data&limit=25");
   const prompt = `A young first-time founder with little money looks at this business idea: ${JSON.stringify({ t: d.t, prob: d.prob, sol: d.sol, price: d.price })}
 Real complaints about the problem:
 ${ev.map((e) => "- " + String(e.data.x).slice(0, 220)).join("\n")}
-Return JSON with: {"cost":0,"buy":[["item",0]],"hrs":0,"time":[["task",0]],"price":"price text with €","comp":[{"n":"real competitor name","w":"where","pr":"price","weak":"weak spot"}],"players":{"n":0,"level":"Low|Medium|High","note":"how you estimated"},"gap":"the single best opening in one sentence","gaps":["2-4 concrete openings based on the complaints"],"risk":"biggest risk","skills":["2-4 skills"],"diff":"Easy|Medium|Hard","mo":0,"earn":{"n":"who","w":"platform","rev":"estimate","how":"how estimated"},"pt":[["partner type","what they do","how to find them"]],"how":["4-5 short concrete steps"],"kw":"2-3 word keyword","make":{"what":"exactly what the founder makes or offers, in one or two plain sentences","mvp":["3-5 concrete things to build or prepare for the first version"],"tools":["2-4 cheap or free tools to make it, e.g. Canva, Shopify, Notion"],"time":"how long the first version takes, e.g. 1 weekend"},"sell":{"who":"the exact first customers","where":["3-4 concrete places to find them online or offline"],"offer":"the first offer in one sentence","pitch":"one-sentence pitch in plain words"}}
+Return JSON with: {"cost":0,"buy":[["item",0]],"hrs":0,"time":[["task",0]],"price":"price text with €","comp":[{"n":"real competitor name","w":"where","pr":"price","weak":"weak spot"}],"players":{"n":0,"level":"Low|Medium|High","note":"how you estimated"},"gap":"the single best opening in one sentence","gaps":["2-4 concrete openings based on the complaints"],"risk":"biggest risk","skills":["2-4 skills"],"diff":"Easy|Medium|Hard","mo":0,"earn":{"n":"who","w":"platform","rev":"estimate","how":"how estimated"},"pt":[["partner type","what they do","how to find them"]],"how":["4-5 short concrete steps"],"kw":"2-3 word keyword","make":{"what":"exactly what the founder makes or offers, in one or two plain sentences","mvp":["3-5 concrete things to build or prepare for the first version"],"tools":["2-4 cheap or free tools to make it, e.g. Canva, Shopify, Notion"],"time":"how long the first version takes, e.g. 1 weekend"},"sell":{"who":"the exact first customers","where":["3-4 concrete places to find them online or offline"],"offer":"the first offer in one sentence","pitch":"one-sentence pitch in plain words"},"type":"Product|Service|Digital","explain":[{"h":"short heading","t":"1-2 very concrete, simple sentences"}]}
+For "explain" give exactly 7 points a 16-year-old understands, in this order: 1 What it is (describe what it looks like or how it works, very concretely), 2 Who buys it and why, 3 How you make or get it (supplier, material or tool), 4 What it costs you per unit or per customer, 5 What you sell it for and what you keep, 6 How you get your first 10 customers, 7 The biggest risk and how to avoid it.
 Be realistic and conservative. mo = euros per month after 3 months for a beginner. Name real competitors only.`;
   const x = parse(await ai(env, prompt));
   const keep = {};
-  for (const k of ["cost", "buy", "hrs", "time", "price", "comp", "players", "gap", "gaps", "risk", "skills", "diff", "mo", "earn", "pt", "how", "kw"]) if (x[k] !== undefined && x[k] !== "") keep[k] = x[k];
+  for (const k of ["explain", "type", "cost", "buy", "hrs", "time", "price", "comp", "players", "gap", "gaps", "risk", "skills", "diff", "mo", "earn", "pt", "how", "kw"]) if (x[k] !== undefined && x[k] !== "") keep[k] = x[k];
   if (!keep.gap) keep.gap = "—";
   await sbPut(env, [{ path: r.path, data: { ...d, ...keep, tr: null } }], false);
   return 1;
 }
 const LANGS = ["nl", "de", "fr", "es", "pt", "it"];
-const TR_KEYS = ["t", "cat", "prob", "sol", "pitch", "gap", "gaps", "risk", "how", "skills", "price", "buy", "time", "pt", "comp", "earn", "players", "make", "sell"];
+const TR_KEYS = ["t", "cat", "prob", "sol", "pitch", "gap", "gaps", "risk", "how", "skills", "price", "buy", "time", "pt", "comp", "earn", "players", "make", "sell", "explain"];
 async function translate(env) {
   const ideas = (await sbGet(env, "col=eq.ideas&select=path,data")).filter((r) => r.data.auto && r.data.gap && !(r.data.tr && r.data.tr.it));
   if (!ideas.length) return 0;
@@ -475,10 +476,41 @@ async function background(env, opts = {}) {
   return next;
 }
 
+// ---- product pictures: made once by AI, then kept in Cloudflare's cache ---------
+async function ideaImage(req, env, ctx, id, v) {
+  const cache = caches.default, key = new Request("https://img.idearadar/" + encodeURIComponent(id) + "/" + v + "/a");
+  const hit = await cache.match(key);
+  if (hit) return hit;
+  if (!env.GEMINI_API_KEY || !/^[a-z0-9-]{3,80}$/.test(id)) return new Response("no", { status: 404 });
+  const rows = await sbGet(env, "path=eq.ideas/" + id + "&select=data");
+  const d = rows[0] && rows[0].data;
+  if (!d || !d.auto) return new Response("no", { status: 404 });
+  const what = (d.make && d.make.what) || d.sol || d.t;
+  const prompt = d.type === "Product"
+    ? (v === 1 ? `Realistic product photo of a new product: ${d.t}. ${what}. Studio lighting, plain light background, the product clearly visible, no text, no logos, no people's faces.` : `Realistic photo of a young person using this product in daily life: ${d.t}. ${what}. Natural light, no text, no logos.`)
+    : (v === 1 ? `Simple, clear illustration that explains this small business: ${d.t}. ${what}. Friendly flat style, no text.` : `Realistic photo of a young entrepreneur doing this work for a customer: ${d.t}. ${what}. Natural light, no text, no logos.`);
+  for (const model of ["gemini-3.1-flash-image", "gemini-3.1-flash-lite-image", "gemini-2.5-flash-image"]) {
+    try {
+      const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent?key=" + env.GEMINI_API_KEY, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseModalities: ["IMAGE"] } }) });
+      if (!r.ok) { console.log("img", model, r.status); continue; }
+      const j = await r.json();
+      const part = ((((j.candidates || [])[0] || {}).content || {}).parts || []).find((p) => p.inlineData || p.inline_data);
+      const inl = part && (part.inlineData || part.inline_data);
+      if (!inl) continue;
+      const bin = Uint8Array.fromBase64 ? Uint8Array.fromBase64(inl.data) : Uint8Array.from(atob(inl.data), (c) => c.charCodeAt(0));
+      const res = new Response(bin, { headers: { "content-type": inl.mimeType || inl.mime_type || "image/png", "cache-control": "public, max-age=2592000" } });
+      ctx.waitUntil(cache.put(key, res.clone()));
+      return res;
+    } catch (e) { console.log("img", model, e.message); }
+  }
+  return new Response("no image", { status: 404 });
+}
+
 export default {
-  async fetch(req, env0) {
+  async fetch(req, env0, ctx) {
     const env = clean(env0);
     const u = new URL(req.url);
+    if (u.pathname.startsWith("/img/")) return ideaImage(req, env, ctx, decodeURIComponent(u.pathname.slice(5)), u.searchParams.get("v") === "2" ? 2 : 1);
     if (u.pathname === "/api/collect") {
       if (req.method !== "POST") return new Response("POST only", { status: 405 });
       if (!(await isOwner(req, env))) return new Response(JSON.stringify({ error: "Not allowed. Is OWNER_EMAIL set in Cloudflare?" }), { status: 403, headers: { "content-type": "application/json" } });

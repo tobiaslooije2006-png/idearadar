@@ -2,6 +2,18 @@
 // Order: nl, de, fr, es, pt, it
 window.IR_LANGS = [["en", "English"], ["nl", "Nederlands"], ["de", "Deutsch"], ["fr", "Français"], ["es", "Español"], ["pt", "Português"], ["it", "Italiano"]];
 window.IR_DICT = {
+"Don't get it? Explain it step by step": ["Snap je het niet? Leg het stap voor stap uit", "Nicht verstanden? Schritt für Schritt erklärt", "Pas compris ? Explication étape par étape", "¿No lo entiendes? Explicado paso a paso", "Não entendeu? Explicado passo a passo", "Non è chiaro? Spiegato passo passo"],
+"Explained step by step": ["Stap voor stap uitgelegd", "Schritt für Schritt erklärt", "Expliqué étape par étape", "Explicado paso a paso", "Explicado passo a passo", "Spiegato passo passo"],
+"Pictures are made by AI: this is how the product could look.": ["Plaatjes zijn gemaakt door AI: zo zou het product eruit kunnen zien.", "Bilder sind von KI: So könnte das Produkt aussehen.", "Images créées par l'IA : voici à quoi le produit pourrait ressembler.", "Imágenes hechas por IA: así podría verse el producto.", "Imagens feitas por IA: é assim que o produto poderia ser.", "Immagini create dall'IA: ecco come potrebbe essere il prodotto."],
+"Pictures are made by AI to show the idea.": ["Plaatjes zijn gemaakt door AI om het idee te laten zien.", "Bilder sind von KI, um die Idee zu zeigen.", "Images créées par l'IA pour montrer l'idée.", "Imágenes hechas por IA para mostrar la idea.", "Imagens feitas por IA para mostrar a ideia.", "Immagini create dall'IA per mostrare l'idea."],
+"What it is": ["Wat het is", "Was es ist", "Ce que c'est", "Qué es", "O que é", "Cos'è"],
+"The problem it fixes": ["Het probleem dat het oplost", "Das Problem, das es löst", "Le problème résolu", "El problema que resuelve", "O problema que resolve", "Il problema che risolve"],
+"Who buys it": ["Wie het koopt", "Wer es kauft", "Qui l'achète", "Quién lo compra", "Quem compra", "Chi lo compra"],
+"How you make it": ["Hoe je het maakt", "Wie du es machst", "Comment le fabriquer", "Cómo lo haces", "Como você faz", "Come lo fai"],
+"What it costs and earns": ["Wat het kost en oplevert", "Was es kostet und bringt", "Ce que ça coûte et rapporte", "Lo que cuesta y gana", "Quanto custa e rende", "Quanto costa e rende"],
+"Your first customers": ["Je eerste klanten", "Deine ersten Kunden", "Tes premiers clients", "Tus primeros clientes", "Seus primeiros clientes", "I tuoi primi clienti"],
+"Biggest risk": ["Grootste risico", "Größtes Risiko", "Plus grand risque", "Mayor riesgo", "Maior risco", "Rischio maggiore"],
+"Message people who complain about this problem.": ["Stuur een bericht naar mensen die over dit probleem klagen.", "Schreib Menschen an, die sich über dieses Problem beschweren.", "Écris aux personnes qui se plaignent de ce problème.", "Escribe a las personas que se quejan de este problema.", "Mande mensagem para quem reclama desse problema.", "Scrivi a chi si lamenta di questo problema."],
 "Physical products": ["Echte producten", "Echte Produkte", "Produits physiques", "Productos físicos", "Produtos físicos", "Prodotti fisici"],
 "Still available": ["Nog vrij", "Noch frei", "Encore disponible", "Aún disponible", "Ainda disponível", "Ancora disponibile"],
 "+{0} new complaints this week": ["+{0} nieuwe klachten deze week", "+{0} neue Beschwerden diese Woche", "+{0} nouvelles plaintes cette semaine", "+{0} quejas nuevas esta semana", "+{0} novas reclamações esta semana", "+{0} nuove lamentele questa settimana"],
