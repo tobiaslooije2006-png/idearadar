@@ -2,6 +2,7 @@
 // Order: nl, de, fr, es, pt, it
 window.IR_LANGS = [["en", "English"], ["nl", "Nederlands"], ["de", "Deutsch"], ["fr", "Français"], ["es", "Español"], ["pt", "Português"], ["it", "Italiano"]];
 window.IR_DICT = {
+"The database did not answer. Check your connection.": ["De database gaf geen antwoord. Check je internet.", "Die Datenbank hat nicht geantwortet. Prüfe deine Verbindung.", "La base de données n'a pas répondu. Vérifie ta connexion.", "La base de datos no respondió. Revisa tu conexión.", "O banco de dados não respondeu. Verifique sua conexão.", "Il database non ha risposto. Controlla la connessione."],
 "Busy…": ["Bezig…", "Läuft…", "En cours…", "Trabajando…", "Trabalhando…", "In corso…"],
 "Translate": ["Vertaal", "Übersetzen", "Traduire", "Traducir", "Traduzir", "Traduci"],
 "Collector": ["Verzamelaar", "Sammler", "Collecteur", "Recolector", "Coletor", "Raccoglitore"],

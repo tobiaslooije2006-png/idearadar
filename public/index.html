@@ -411,7 +411,7 @@ if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWor
 // ---------- start ----------
 (async()=>{
   render();
-  const T=setTimeout(()=>{if(!ready&&signedIn){failed='The database did not answer. Check your connection.';render()}},12000);
+  const T=setTimeout(()=>{if(!ready&&signedIn){failed='The database did not answer. Check your connection.';render()}},40000);
   if(!window.claude||!claude.use){failed='Could not start the app. Reload the page.';render();return}
   DB=await claude.use('db');USER=await claude.use('user');
   if(!DB){failed='Could not connect. Check your internet.';render();return}
@@ -419,7 +419,7 @@ if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWor
   if(!signedIn){clearTimeout(T);view='welcome';render();return}
   try{uid=await USER.id()||'me';myEmail=USER.email?await USER.email():'';admin=!!(await USER.isOwner())}catch(x){}
   try{const m=await DB.doc('data/users/'+uid+'/state').get();if(m.exists){const d=m.data();st={...st,...d,plans:{...(d.plans||{}),...st.plans}}}}catch(x){}
-  let got=0;const mark=()=>{if(++got>=2&&!ready){ready=true;clearTimeout(T);render();if(!st.tut)setTimeout(()=>{ti=0;tour()},700)}};
+  let got=0;setTimeout(()=>{if(!ready&&got>=1)got=1,mark()},8000);const mark=()=>{if(++got>=2&&!ready){failed='';ready=true;clearTimeout(T);render();if(!st.tut)setTimeout(()=>{ti=0;tour()},700)}};
   const rows=s=>s.docs.map(d=>({id:d.id,...d.data()}));
   const refresh=()=>{if(ready&&!$('#veil').classList.contains('on')&&$('#spot').style.display!=='block'&&document.activeElement?.id!=='q')render()};
   DB.collection('ideas').onSnapshot(sn=>{rawIdeas=rows(sn);buildData();mark();refresh()},er=>{failed='Could not read ideas: '+((er&&er.message)||'error');render()});
