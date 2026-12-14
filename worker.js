@@ -1,5 +1,5 @@
 // IdeaRadar worker: serves the app (public/) and collects complaints automatically.
-// Every hour one step runs (cron). Steps 0-3 collect from open sources, step 4 adds YouTube and
+// Every 10 minutes one step runs (cron), so all sources and the AI step run once an hour. Steps 0-3 collect from open sources, step 4 adds YouTube and
 // user posts, step 5 lets AI turn new complaints into proof for existing ideas or into new ideas.
 // Settings (Cloudflare → idearadar → Settings → Variables and Secrets):
 //   SB_SERVICE_KEY  (Supabase secret / service_role key)    required
@@ -203,6 +203,6 @@ export default {
     return env.ASSETS.fetch(req);
   },
   async scheduled(evt, env, ctx) {
-    ctx.waitUntil(runStep(env, new Date().getUTCHours() % STEPS.length));
+    const d = new Date(); ctx.waitUntil(runStep(env, Math.floor((d.getUTCHours() * 60 + d.getUTCMinutes()) / 10) % STEPS.length));
   },
 };
