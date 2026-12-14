@@ -97,6 +97,7 @@ nav button.on{color:var(--ink)}nav button.on svg{stroke:var(--pri)}
 <script src="config.js"></script>
 <script src="supabase.min.js"></script>
 <script src="platform.js"></script>
+<script src="i18n.js"></script>
 </head>
 <body>
 <main id="main"></main>
@@ -122,13 +123,19 @@ let st;try{st=JSON.parse(localStorage.getItem('ir5')||'null')}catch(x){}
 st=st||{saved:[],plans:{},tut:false,on:[]};st.plans=st.plans||{};st.saved=st.saved||[];st.on=st.on||[];
 let view='discover',cur=null,hist=[],q='',ready=false,failed='',signedIn=false,admin=false,uid='me',myEmail='',DB=null,USER=null;
 let rawIdeas=[],proofs=[],ideas=[],claims={},inboxRows=[],loginMode='up',wi=0,colLog='';
-const save=()=>{try{localStorage.setItem('ir5',JSON.stringify(st))}catch(x){}if(DB&&uid!=='me')DB.doc('data/users/'+uid+'/state').set({saved:st.saved,plans:st.plans,tut:st.tut}).catch(()=>{})};
-const toast=t=>{const e=$('#toast');e.textContent=t;e.style.opacity=1;clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.opacity=0,2400)};
+const save=()=>{try{localStorage.setItem('ir5',JSON.stringify(st))}catch(x){}if(DB&&uid!=='me')DB.doc('data/users/'+uid+'/state').set({saved:st.saved,plans:st.plans,tut:st.tut,lang:st.lang}).catch(()=>{})};
+const LANGS=window.IR_LANGS||[['en','English']],LI=Object.fromEntries(LANGS.map(([k],n)=>[k,n-1]));
+if(!st.lang){const n=(navigator.language||'en').slice(0,2).toLowerCase();st.lang=LI[n]!==undefined?n:'en'}
+document.documentElement.lang=st.lang;
+const NUM=/€?\d+(?:[.,]\d+)*K?/g;
+function T(txt){if(st.lang==='en'||!txt)return txt;const m=txt.match(/^(\s*)([\s\S]*?)(\s*)$/),core=m[2];if(!core)return txt;const vals=[];let k=0;const key=core.replace(NUM,v=>{vals.push(v);return '{'+(k++)+'}'});const row=(window.IR_DICT||{})[key];if(!row||!row[LI[st.lang]])return txt;return m[1]+row[LI[st.lang]].replace(/\{(\d+)\}/g,(_,n)=>vals[n]??'')+m[3]}
+function trans(root){if(!root||st.lang==='en')return;const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let n;const list=[];while(n=w.nextNode())list.push(n);for(const t of list){if(t.parentElement&&t.parentElement.closest('[data-raw]'))continue;const v=T(t.nodeValue);if(v!==t.nodeValue)t.nodeValue=v}root.querySelectorAll('[placeholder],[aria-label]').forEach(e=>{['placeholder','aria-label'].forEach(a=>{const v=e.getAttribute(a);if(v)e.setAttribute(a,T(v))})})}
+const toast=t=>{t=T(t);const e=$('#toast');e.textContent=t;e.style.opacity=1;clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.opacity=0,2400)};
 
 // ---------- data + signals ----------
 const DEF={comp:[],how:[],pt:[],buy:[],time:[],gaps:[],skills:[],cost:0,hrs:5,price:'',pitch:'',prob:'',sol:'',cat:'Other',on:true};
 function buildData(){
-  ideas=rawIdeas.filter(r=>r.example!==true).map(r=>{const i={...DEF,...r};
+  ideas=rawIdeas.filter(r=>r.example!==true).map(r=>{const i={...DEF,...r,...((r.tr&&r.tr[st.lang])||{})};
     i.ev=proofs.filter(p=>p.idea===i.id&&p.example!==true).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
     i.n=i.ev.length;i.recent=i.ev.filter(p=>Date.now()-new Date(p.at)<30*864e5).length;
     i.srcs=[...new Set(i.ev.map(p=>p.p))];
@@ -169,6 +176,7 @@ function render(){
   m.innerHTML=({discover,idea,plan,me,admin:adminV}[view]||discover)();
   chrome();
 }
+const _render=render;render=function(){_render();trans($('#main'));trans($('#nav'));trans($('#cta'))};
 function chrome(){
   const show=ready&&signedIn&&!['welcome','login'].includes(view)&&!failed;
   $('#nav').style.display=show?'flex':'none';
@@ -189,7 +197,7 @@ function discover(){
   const tot=ideas.reduce((s,i)=>s+i.n,0);
   return `<div class="stack">
   <div class="between"><div><div class="label">IdeaRadar</div><h1>Find your business</h1></div></div>
-  <p class="muted">${ideas.length} ideas from <b style="color:var(--ink)">${fmt(tot)} real complaints</b> people posted online.</p>
+  <p class="muted">${ideas.length} ideas from ${fmt(tot)} real complaints people posted online.</p>
   <div class="search" id="tSearch">${ico(I.search,18,'#8C94A6')}<input id="q" placeholder="Search ideas" value="${esc(q)}" autocomplete="off" aria-label="Search ideas"></div>
   <div class="chips" id="tFilters">${FILTERS.map(([k,l])=>`<button class="chip ${st.on.includes(k)?'on':''}" data-f="${k}">${l}</button>`).join('')}</div>
   ${l.length?l.map((i,k)=>ideaCard(i,k)).join(''):`<div class="card stack" style="text-align:center;padding:30px 18px"><h2>${ideas.length?'No ideas match':'Ideas are on the way'}</h2><p class="muted small">${ideas.length?'Turn off a filter or change your search.':'The radar is reading new complaints right now. New ideas show up here by themselves.'}</p></div>`}
@@ -198,7 +206,7 @@ function discover(){
 function ideaCard(i,k){
   const v=verdict(i.score.total);
   return `<button class="card tap stack" style="gap:12px" data-open="${esc(i.id)}" ${k===0?'id="tCard"':''}>
-   <div class="between"><span class="pill bg-${v[1]}">${v[0]} · ${i.score.total}/100</span><span class="tiny muted">${esc(i.cat)}${i.on===false?' · Local':' · Online'}</span></div>
+   <div class="between"><span class="pill bg-${v[1]}">${v[0]} · ${i.score.total}/100</span><span class="tiny muted"><span data-raw>${esc(i.cat)}</span> · <span>${i.on===false?'Local':'Online'}</span></span></div>
    <div><h2>${esc(i.t)}</h2><p class="muted small" style="margin-top:4px">${esc(i.prob)}</p></div>
    <div class="sig" ${k===0?'id="tSig"':''}>
     <div><span class="num ${probC(i.n)}">${fmt(i.n)}</span><span class="tiny">complaints</span></div>
@@ -221,12 +229,12 @@ function idea(){
    ['competition',I.users,'Competition',i.lvl||'Unknown',(i.players.n?'~'+fmt(i.players.n)+' already do this':i.comps.length?i.comps.length+' competitors found':'not checked yet'),compC(i.lvl)],
    ['opening',I.target,'Your opening',i.gaps.length||i.gap?((i.gaps.length||1)+' gap'+((i.gaps.length||1)>1?'s':'')):'—',i.gap?'what others miss':'not found yet',i.gap?'g':'n'],
    ['earnings',I.trend,'Earnings',i.mo?eur(i.mo):'?','per month, realistic',i.mo?'g':'n'],
-   ['time',I.clock,'Time & skill',(i.hrs||'?')+'h','per week · '+(i.diff||'Easy'),i.diff==='Hard'?'b':i.diff==='Medium'?'m':'g'],
+   ['time',I.clock,'Time & skill',(i.hrs||'?')+'h','per week, '+(i.diff||'Easy'),i.diff==='Hard'?'b':i.diff==='Medium'?'m':'g'],
    ['connections',I.link,'Connections',String(i.pt.length||0),'partners you need',i.pt.length?'g':'n'],
    ['momentum',I.fire,'Momentum',String(i.recent),'complaints last 30 days',i.recent>=10?'g':i.recent?'m':'n']];
   return `<div class="stack">
   <div class="between">${backBtn}<button class="back" data-a="save" aria-label="${sv?'Remove from saved':'Save idea'}">${ico(I.bm,20,sv?'#5B7CFF':'currentColor')}</button></div>
-  <div class="hero stack" style="gap:10px"><span class="label">${esc(i.cat)} · ${i.on===false?'Local':'Online'}</span><h1>${esc(i.t)}</h1>
+  <div class="hero stack" style="gap:10px"><span class="label"><span data-raw>${esc(i.cat)}</span> · <span>${i.on===false?'Local':'Online'}</span></span><h1>${esc(i.t)}</h1>
    ${c?`<span class="pill ${mineC?'bg-g':'bg-b'}" style="align-self:flex-start">${ico(I.lock,14)} ${mineC?'Claimed by you':'Claimed by someone else'}</span>`:''}
   </div>
   <div class="ps"><div><div class="label" style="color:var(--bad)">The problem</div><p style="margin-top:4px">${esc(i.prob)}</p></div><div><div class="label" style="color:var(--good)">Your solution</div><p style="margin-top:4px">${esc(i.sol)}</p></div></div>
@@ -235,7 +243,7 @@ function idea(){
    <div class="stack" style="gap:4px;flex:1"><span class="pill bg-${v[1]}" style="align-self:flex-start">${v[0]} idea</span><span class="small muted">${verdictLine(i)}</span><span class="tiny" style="color:#9DB0FF;font-weight:700">How is this scored? →</span></div>
   </button>
   <div class="tiles" id="tTiles">${tiles.map(([k,p,l,val,sub,cl])=>`<button class="tile" data-sheet="${k}"><span class="more">${ico(I.right,16)}</span><span class="ic bg-${cl==='n'?'n':cl}">${ico(p,18)}</span><span class="label">${l}</span><span class="num ${cl}">${esc(val)}</span><span class="tiny muted">${esc(sub)}</span></button>`).join('')}</div>
-  <div class="between" style="margin-top:6px"><h2>What people say</h2>${i.n>3?`<button class="tiny" style="color:#9DB0FF;font-weight:700;min-height:36px" data-sheet="problem">See all ${i.n}</button>`:''}</div>
+  <div class="between" style="margin-top:6px"><h2>What people say</h2>${i.n>3?`<button class="tiny" style="color:#9DB0FF;font-weight:700;min-height:36px" data-sheet="problem">See all ${fmt(i.n)}</button>`:''}</div>
   ${i.ev.slice(0,3).map(quote).join('')||'<div class="card muted small">No complaints linked yet.</div>'}
   </div>`;
 }
@@ -244,7 +252,7 @@ function verdictLine(i){
   a.push(i.n>=100?`${fmt(i.n)} people complain about this: a real problem.`:i.n>=20?`${i.n} people complain about this. Promising, still growing.`:`Only ${i.n} complaints so far. Watch it grow before you start.`);
   if(i.lvl)a.push(i.lvl==='Low'?'Few others do this.':i.lvl==='High'?'Many others already do this, so you need a clear angle.':'Some competition, but room for you.');
   a.push(i.cost<=100?'Cheap to start.':i.cost<=500?'Needs a small budget.':'Needs a bigger budget.');
-  return a.join(' ');
+  return a.map(x=>'<span>'+x+'</span>').join(' ');
 }
 function quote(p){
   return `<div class="quote"><div class="between"><span class="src">${dot(p.p)}${esc(p.p)}</span><span class="tiny muted">${ago(p.at)}</span></div>
@@ -263,18 +271,19 @@ function sheet(k){
     x=h(`${fmt(i.n)} real complaints`,'Real posts from real people. Tap Open to see the original.')+`<div class="card stack" style="gap:10px;margin-bottom:14px">${Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([p,n])=>`<div class="row">${dot(p)}<span class="small" style="width:110px">${esc(p)}</span><div class="bar" style="flex:1"><b style="width:${n/mx*100}%;background:var(--pri)"></b></div><b class="small" style="width:34px;text-align:right">${n}</b></div>`).join('')}
     <div class="row wrap" style="gap:6px;margin-top:4px"><span class="pill bg-g">${i.unsolved} still unsolved</span><span class="pill bg-p">${i.hot} want to buy</span><span class="pill bg-n">${i.recent} last 30 days</span></div></div><div class="stack" style="gap:10px">${i.ev.slice(0,60).map(quote).join('')}</div>${i.n>60?`<p class="tiny muted" style="margin-top:10px">Showing the newest 60 of ${i.n}.</p>`:''}`}
   if(k==='budget'){const b=(i.buy||[]).filter(r=>r&&r[0]);x=h(`Start with ${eur(i.cost)}`,'What you need to buy before your first sale.')+(b.length?`<div class="card list" style="padding:4px 16px">${b.map(([a,c])=>`<div class="between" style="padding:12px 0"><span class="small">${esc(a)}</span><b>${eur(c)}</b></div>`).join('')}<div class="between" style="padding:12px 0"><b>Total</b><b class="num">${eur(i.cost)}</b></div></div>`:empty('No budget breakdown yet.'))+`<p class="tiny muted" style="margin-top:12px">Estimate. Prices can differ per country and shop.</p>`}
-  if(k==='competition'){x=h(i.lvl?i.lvl+' competition':'Competition',i.players.n?`About ${fmt(i.players.n)} businesses or sellers already offer something like this. ${esc(i.players.note||'')}`:'Who already offers something similar, and where they fall short.')+(i.comps.length?`<div class="stack" style="gap:10px">${i.comps.map(c=>`<div class="card stack" style="gap:6px"><div class="between"><b>${esc(c.n)}</b><span class="tiny muted">${esc(c.pr||'')}</span></div><span class="tiny muted">${esc(c.w||'')}</span>${c.weak?`<div class="small" style="background:var(--s2);border-radius:10px;padding:8px 10px"><span class="b" style="font-weight:700">Weak spot:</span> ${esc(c.weak)}</div>`:''}</div>`).join('')}</div>`:empty('Not checked yet. The radar adds competitors automatically.'))+`<p class="tiny muted" style="margin-top:12px">Found by AI. Check them yourself before you start.</p>`}
+  if(k==='competition'){x=h(i.lvl?i.lvl+' competition':'Competition',i.players.n?`<span>About ${fmt(i.players.n)} businesses or sellers already offer something like this.</span> <span data-raw>${esc(i.players.note||'')}</span>`:'Who already offers something similar, and where they fall short.')+(i.comps.length?`<div class="stack" style="gap:10px">${i.comps.map(c=>`<div class="card stack" style="gap:6px"><div class="between"><b>${esc(c.n)}</b><span class="tiny muted">${esc(c.pr||'')}</span></div><span class="tiny muted">${esc(c.w||'')}</span>${c.weak?`<div class="small" style="background:var(--s2);border-radius:10px;padding:8px 10px"><span class="b" style="font-weight:700">Weak spot:</span> ${esc(c.weak)}</div>`:''}</div>`).join('')}</div>`:empty('Not checked yet. The radar adds competitors automatically.'))+`<p class="tiny muted" style="margin-top:12px">Found by AI. Check them yourself before you start.</p>`}
   if(k==='opening'){const g=i.gaps.length?i.gaps:(i.gap?[i.gap]:[]);x=h('Your opening','What people want that nobody gives them yet. This is how you win.')+(g.length?`<div class="stack" style="gap:10px">${g.map((t,n)=>`<div class="card row" style="align-items:flex-start"><span class="stepn" style="background:rgba(52,211,153,.16);color:var(--good)">${n+1}</span><span>${esc(t)}</span></div>`).join('')}</div>`:empty('No clear gap found yet.'))+(i.risk?`<div class="card row" style="align-items:flex-start;margin-top:12px"><span class="m" style="flex:none">${ico(I.warn,18)}</span><span class="small"><b>Biggest risk:</b> ${esc(i.risk)}</span></div>`:'')}
-  if(k==='earnings'){const e=i.earn||{};x=h(i.mo?eur(i.mo)+' per month':'Earnings','A realistic number after about 3 months, not a dream number.')+`<div class="card stack" style="gap:10px"><div class="between"><span class="muted small">Your price</span><b>${esc(i.price||'—')}</b></div>${e.rev?`<div class="between"><span class="muted small">Someone doing this now</span><b>${esc(e.rev)}</b></div>`:''}${e.how?`<p class="tiny muted">${esc(e.how)}</p>`:''}${i.mo&&i.price?`<p class="small">That is about <b>${Math.max(1,Math.round(i.mo/Math.max(1,+(String(i.price).match(/\d+/)||[0])[0]||1)))} sales</b> a month.</p>`:''}</div><p class="tiny muted" style="margin-top:12px">Estimate by AI. Not a promise.</p>`}
+  if(k==='earnings'){const e=i.earn||{};x=h(i.mo?eur(i.mo)+' per month':'Earnings','A realistic number after about 3 months, not a dream number.')+`<div class="card stack" style="gap:10px"><div class="between"><span class="muted small">Your price</span><b>${esc(i.price||'—')}</b></div>${e.rev?`<div class="between"><span class="muted small">Someone doing this now</span><b>${esc(e.rev)}</b></div>`:''}${e.how?`<p class="tiny muted">${esc(e.how)}</p>`:''}${i.mo&&i.price?`<p class="small">That is about ${Math.max(1,Math.round(i.mo/Math.max(1,+(String(i.price).match(/\d+/)||[0])[0]||1)))} sales a month.</p>`:''}</div><p class="tiny muted" style="margin-top:12px">Estimate by AI. Not a promise.</p>`}
   if(k==='time'){x=h(`${i.hrs||'?'} hours a week`,'How much time it takes and what you need to be able to do.')+`<div class="card stack" style="gap:10px"><div class="between"><span class="muted small">Difficulty</span><b>${esc(i.diff||'Easy')}</b></div>${(i.time||[]).filter(r=>r&&r[0]).map(([a,hh])=>`<div class="between"><span class="small">${esc(a)}</span><b>${hh}h</b></div>`).join('')}</div>${i.skills.length?`<div class="label" style="margin:16px 0 8px">Skills you need</div><div class="row wrap" style="gap:6px">${i.skills.map(s=>`<span class="pill bg-p">${esc(s)}</span>`).join('')}</div>`:''}`}
   if(k==='connections'){x=h('Connections you need','People or businesses that make this easier.')+(i.pt.length?`<div class="stack" style="gap:10px">${i.pt.map(([a,b,c])=>`<div class="card stack" style="gap:4px"><b>${esc(a)}</b><span class="small muted">${esc(b)}</span>${c?`<span class="small"><b>How to find them:</b> ${esc(c)}</span>`:''}</div>`).join('')}</div>`:empty('No partners needed, or not checked yet.'))}
   if(k==='momentum'){const months=[];for(let m=5;m>=0;m--){const s=Date.now()-(m+1)*30*864e5,e=Date.now()-m*30*864e5;months.push(i.ev.filter(p=>{const t=+new Date(p.at);return t>=s&&t<e}).length)}const mx=Math.max(1,...months);
     x=h('Momentum','How many complaints per month. Rising means the problem is getting bigger.')+`<div class="card"><div style="display:flex;align-items:flex-end;gap:8px;height:120px">${months.map((n,k)=>`<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;justify-content:flex-end;height:100%"><b class="tiny">${n}</b><div style="width:100%;height:${Math.max(4,n/mx*90)}px;border-radius:6px;background:${k===5?'var(--pri)':'var(--s2)'}"></div><span class="tiny muted">${k===5?'Now':(5-k)+'m'}</span></div>`).join('')}</div></div>`}
   if(k==='claim'){x=h('Claim this idea','Make it yours: for 30 days nobody else can claim it.')+`<div class="card stack" style="gap:10px">${['Only you get the full customer list','Your step-by-step plan to your first €1,000','Ready-made messages to send to people with the problem'].map(t=>`<div class="row small" style="align-items:flex-start">${ico(I.check,18,'#34D399')}<span>${t}</span></div>`).join('')}</div><div class="between" style="margin:16px 0"><span class="muted">Price</span><span><s class="muted">€29</s> <b class="num" style="font-size:22px">Free in beta</b></span></div><button class="btn" data-a="claim">${ico(I.lock,18)} Claim for 30 days</button>`}
-  if(k==='install'){x=h('Install IdeaRadar','Put it on your home screen like a real app.')+`<ol class="small stack" style="gap:8px;padding-left:18px;margin:0"><li>iPhone: tap the Share button in Safari.</li><li>Tap <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b>.</li></ol><p class="small muted" style="margin-top:10px">Android or computer: use the install icon in the address bar.</p>`}
+  if(k==='langs'){x=h('Choose language')+`<div class="stack" style="gap:8px" data-raw>${LANGS.map(([c,l])=>`<button class="btn2" style="justify-content:space-between;padding:0 16px;${c===st.lang?'border-color:var(--pri)':''}" data-lang="${c}"><span>${l}</span>${c===st.lang?ico(I.check,18,'#5B7CFF'):''}</button>`).join('')}</div>`}
+  if(k==='install'){x=h('Install IdeaRadar','Put it on your home screen like a real app.')+`<ol class="small stack" style="gap:8px;padding-left:18px;margin:0"><li>iPhone: tap the Share button in Safari.</li><li>Tap “Add to Home Screen”.</li><li>Tap “Add”.</li></ol><p class="small muted" style="margin-top:10px">Android or computer: use the install icon in the address bar.</p>`}
   if(k.startsWith('svc:')){const s=SVC[k.slice(4)];x=h(s.t,s.d)+`<div class="card stack" style="gap:8px">${s.inc.map(t=>`<div class="row small">${ico(I.check,16,'#34D399')}<span>${t}</span></div>`).join('')}</div><div class="between" style="margin:16px 0"><span class="muted">Ready in ${s.days} days</span><b class="num" style="font-size:22px">${eur(s.p)}</b></div><button class="btn" data-a="order" data-svc="${k.slice(4)}">Request this</button><p class="tiny muted" style="margin-top:10px;text-align:center">No payment now. We email you to confirm.</p>`}
   $('#sheet').innerHTML=x+(k==='claim'||k.startsWith('svc:')?'':done);
-  $('#veil').classList.add('on');$('#sheet').scrollTop=0;
+  trans($('#sheet'));$('#veil').classList.add('on');$('#sheet').scrollTop=0;
 }
 function closeSheet(){$('#veil').classList.remove('on')}
 
@@ -291,7 +300,7 @@ function steps(i){
 }
 function plan(){
   const ids=Object.keys(st.plans).filter(byId);
-  if(!ids.length)return `<div class="stack"><div><div class="label">My plan</div><h1>No plan yet</h1></div><div class="card stack" style="text-align:center;padding:28px 18px"><p class="muted">Open an idea and tap <b style="color:var(--ink)">Start this business</b>. You get a clear step-by-step plan here.</p><button class="btn" data-nav="discover">Find an idea</button></div></div>`;
+  if(!ids.length)return `<div class="stack"><div><div class="label">My plan</div><h1>No plan yet</h1></div><div class="card stack" style="text-align:center;padding:28px 18px"><p class="muted">Open an idea and tap “Start this business”. You get a clear step-by-step plan here.</p><button class="btn" data-nav="discover">Find an idea</button></div></div>`;
   return `<div class="stack"><div><div class="label">My plan</div><h1>Your next steps</h1></div>${ids.map(id=>{const i=byId(id),s=steps(i),d=st.plans[id]||[],c=claims[id],mineC=c&&c.by===uid;const nx=s.findIndex((_,n)=>!d.includes(n));
    return `<div class="card stack" style="gap:12px"><div class="between"><button style="text-align:left" data-open="${esc(id)}"><h2>${esc(i.t)}</h2><span class="tiny muted">${d.length} of ${s.length} done</span></button><span class="pill bg-p">${Math.round(d.length/s.length*100)}%</span></div>
    <div class="bar"><b style="width:${d.length/s.length*100}%;background:linear-gradient(90deg,var(--pri),var(--pri2))"></b></div>
@@ -306,6 +315,7 @@ function me(){
   return `<div class="stack"><div><div class="label">Account</div><h1>Me</h1></div>
   <div class="card stack" style="gap:4px"><span class="label">Logged in as</span><b>${esc(myEmail||'—')}</b></div>
   <div class="card list" style="padding:0 16px">
+   <button class="li between" data-a="langs" style="align-items:center;min-height:54px"><span>Language</span><span class="row muted small" data-raw>${esc((LANGS.find(l=>l[0]===st.lang)||LANGS[0])[1])} ${ico(I.right,18,'#8C94A6')}</span></button>
    ${[['install','Install the app'],['tour','Show the tour again'],...(admin?[['admin','Admin: collector']]:[]),['logout','Log out']].map(([a,l])=>`<button class="li between" data-a="${a}" style="align-items:center;min-height:54px"><span>${l}</span>${ico(I.right,18,'#8C94A6')}</button>`).join('')}
   </div>
   <p class="tiny muted" style="text-align:center">IdeaRadar · ideas come from real public posts. Names are not stored.</p></div>`;
@@ -321,7 +331,7 @@ function adminV(){
 // ---------- welcome / login / tour ----------
 const SLIDES=[[I.chat,'Real complaints, real ideas','IdeaRadar reads thousands of posts where people complain or wish something existed. Each problem becomes a business idea.'],[I.target,'See what matters at a glance','How big the problem is, your budget, the competition, your opening and what you can earn.'],[I.plan,'Click, start, follow the plan','Pick an idea and get clear steps from day one to your first €1,000.']];
 function welcome(){const [p,t,d]=SLIDES[wi];
-  return `<div class="stack" style="min-height:82vh;justify-content:center;text-align:center;gap:22px">
+  return `<div style="display:flex;justify-content:flex-end"><button class="chip" data-a="langs" data-raw>🌐 ${esc((LANGS.find(l=>l[0]===st.lang)||LANGS[0])[1])}</button></div><div class="stack" style="min-height:78vh;justify-content:center;text-align:center;gap:22px">
    <div style="width:116px;height:116px;border-radius:32px;margin:0 auto;display:grid;place-items:center;background:linear-gradient(135deg,var(--pri),var(--pri2))">${ico(p,52,'#fff')}</div>
    <h1>${t}</h1><p class="muted" style="font-size:16px">${d}</p>
    <div class="row" style="justify-content:center;gap:6px">${SLIDES.map((_,k)=>`<span style="width:${k===wi?24:8}px;height:8px;border-radius:4px;background:${k===wi?'var(--pri)':'var(--line)'}"></span>`).join('')}</div>
@@ -341,7 +351,7 @@ function tour(){const steps=TOUR.filter(t=>$(t[0]));if(ti>=steps.length){$('#spo
   const [s,h,t]=steps[ti],el=$(s);el.scrollIntoView({block:'center'});
   setTimeout(()=>{const r=el.getBoundingClientRect(),sp=$('#spot');sp.style.display='block';const ho=sp.querySelector('.hole');Object.assign(ho.style,{left:r.left-6+'px',top:r.top-6+'px',width:r.width+12+'px',height:r.height+12+'px'});
    const tip=sp.querySelector('.tip');tip.innerHTML=`<span class="label">${ti+1} / ${steps.length}</span><h2 style="margin:6px 0">${h}</h2><p class="muted small">${t}</p><div class="row" style="margin-top:14px"><button class="btn2" style="flex:1" data-a="tskip">Skip</button><button class="btn" style="flex:1.4;height:48px" data-a="tnext">${ti<steps.length-1?'Next':'Done'}</button></div>`;
-   const below=r.bottom+200<innerHeight;tip.style.top=below?(r.bottom+16)+'px':'';tip.style.bottom=below?'':(innerHeight-r.top+16)+'px'},260)}
+   trans(tip);const below=r.bottom+200<innerHeight;tip.style.top=below?(r.bottom+16)+'px':'';tip.style.bottom=below?'':(innerHeight-r.top+16)+'px'},260)}
 
 // ---------- actions ----------
 document.addEventListener('click',async e=>{
@@ -353,7 +363,9 @@ document.addEventListener('click',async e=>{
   if(D.sheet){sheet(D.sheet);return}
   if(D.sheetfor){cur=D.id||cur;sheet(D.sheetfor);return}
   if(D.step){const [id,n]=D.step.split('|');const d=st.plans[id]||[];st.plans[id]=d.includes(+n)?d.filter(x=>x!==+n):[...d,+n];save();render();if(!d.includes(+n))toast('Nice, step done ✓');return}
+  if(D.lang){st.lang=D.lang;document.documentElement.lang=st.lang;save();buildData();closeSheet();render();return}
   const a=D.a;if(!a)return;
+  if(a==='langs'){sheet('langs');return}
   if(a==='back')back();
   if(a==='close')closeSheet();
   if(a==='save'){st.saved=st.saved.includes(cur)?st.saved.filter(x=>x!==cur):[...st.saved,cur];save();render();toast(st.saved.includes(cur)?'Saved':'Removed from saved')}

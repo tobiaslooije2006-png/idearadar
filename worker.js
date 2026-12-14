@@ -238,9 +238,25 @@ Be realistic and conservative. mo = euros per month after 3 months for a beginne
   await sbPut(env, [{ path: r.path, data: { ...d, ...keep } }], false);
   return 1;
 }
+const LANGS = ["nl", "de", "fr", "es", "pt", "it"];
+const TR_KEYS = ["t", "cat", "prob", "sol", "gap", "gaps", "risk", "how", "skills"];
+async function translate(env) {
+  const ideas = (await sbGet(env, "col=eq.ideas&select=path,data")).filter((r) => r.data.auto && r.data.gap && !(r.data.tr && r.data.tr.it));
+  if (!ideas.length) return 0;
+  const r = ideas[0], d = r.data, src = {};
+  for (const k of TR_KEYS) if (d[k] !== undefined && d[k] !== "") src[k] = d[k];
+  const x = parse(await ai(env, `Translate this business idea for young first-time founders into Dutch (nl), German (de), French (fr), Spanish (es), Portuguese (pt) and Italian (it). Simple, natural words. Keep the same JSON keys and structure in every language. Keep brand names as they are.
+${JSON.stringify(src)}
+Return JSON: {"nl":{...},"de":{...},"fr":{...},"es":{...},"pt":{...},"it":{...}}`));
+  const tr = {};
+  for (const l of LANGS) if (x[l] && typeof x[l] === "object") tr[l] = x[l];
+  if (!tr.it) tr.it = {};
+  await sbPut(env, [{ path: r.path, data: { ...d, tr } }], false);
+  return 1;
+}
 async function think(env) {
   const items = await sbGet(env, "col=eq.inbox&data->>done=eq.false&select=path,data&order=updated_at.desc&limit=90");
-  if (!items.length) return { added: 0, ideas: 0, enriched: await enrich(env), note: "nothing new to process" };
+  if (!items.length) { const e = await enrich(env); return { added: 0, ideas: 0, enriched: e, translated: e ? 0 : await translate(env), note: "nothing new to process" }; }
   const ideas = await sbGet(env, "col=eq.ideas&select=path,data");
   const list = ideas.map((r) => ({ id: r.data.id || r.path.split("/").pop(), t: r.data.t, prob: r.data.prob }));
   const prompt = `You help young first-time founders find small business ideas from real complaints.
@@ -270,8 +286,9 @@ Numbers: cost = realistic euros to start, hrs = hours per week, mo = realistic e
   await sbPut(env, writes, false);
   await sbPut(env, items.map((r) => ({ path: r.path, data: { ...r.data, done: true } })), false);
   let enriched = 0;
-  try { enriched = await enrich(env); } catch (e) { console.log("enrich", e.message); }
-  return { added: writes.length, ideas: made, enriched };
+  let translated = 0;
+  try { enriched = await enrich(env); if (!enriched) translated = await translate(env); } catch (e) { console.log("enrich/translate", e.message); }
+  return { added: writes.length, ideas: made, enriched, translated };
 }
 
 const STEPS = [
