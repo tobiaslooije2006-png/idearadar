@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>IdeaRadar</title>
-<meta name="theme-color" content="#14161A">
+<meta name="theme-color" content="#101114">
+<script>document.documentElement.dataset.theme="dark"</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -200,7 +201,7 @@ function render(){
   $('#main').innerHTML=(view==='welcome'?welcome:view==='login'?login:!ready?loading:{wall:wallV,discover,idea,claim,checkout,paying,claimed,test,build,radar,route,me,pro,service,post,admin:adminV,login}[view])();
   const a=actions();$('#act').hidden=!a;$('#act').firstElementChild.innerHTML=a||'';$('#main').classList.toggle('act',!!a);
   document.querySelector('nav').style.display=signedIn?'':'none';document.querySelector('.top').style.display=signedIn?'':'none';
-  const tabs=[['discover','Discover','<rect x="4" y="3" width="16" height="18" rx="3"/>'],['radar','Radar','<circle cx="12" cy="12" r="9"/><path d="M12 12l5-5"/>'],['wall','Problems','<path d="M4 5h16v11H8l-4 4z"/>'],['route','My route','<path d="M4 19h4l4-8 4 4 4-10"/>'],['me','Me','<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>']];
+  const tabs=[['discover','Discover','<rect x="4" y="3" width="16" height="18" rx="3"/>'],['radar','Radar','<circle cx="12" cy="12" r="9"/><path d="M12 12l5-5"/>'],['route','My route','<path d="M4 19h4l4-8 4 4 4-10"/>'],['me','Me','<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>']];
   const on=view==='service'?'route':['radar','route','me','wall'].includes(view)?view:view==='pro'?'me':'discover';
   $('#nav').innerHTML=tabs.map(([k,l,p])=>`<button class="${k===on?'on':''}" data-nav="${k}">${ico(p)}${l}</button>`).join('');
   if(view==='discover'&&st.mode==='swipe')drag();
@@ -432,7 +433,6 @@ const TOUR=[
  ['#ps','Problem and solution','What people complain about, and how you would solve it.'],
  ['#card .score','IdeaScore','One score out of 100: demand, money, how easy it is and how much competition there is.'],
  ['#card .go,[data-open].go','See the proof','The real posts behind the idea, the competitors and the people who already have the problem.'],
- ['nav [data-nav="wall"]','Problems','Post something that annoys you, or tap “Me too” on others. These posts become new ideas.'],
  ['nav [data-nav="route"]','My route','After you claim an idea you get one small task a day, until your first €1,000.']];
 let ti=0;
 function tour(){
@@ -518,30 +518,9 @@ function adminV(){
   const fld=(l,inp)=>`<label class="stack" style="gap:4px"><span class="lbl">${l}</span>${inp}</label>`;
   const inp=(n,ph,t='text')=>`<input name="${n}" type="${t}" placeholder="${esc(ph)}" style="height:44px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--bg);color:inherit;font:16px Inter">`;
   const sel=(n,a)=>`<select name="${n}" style="height:44px;border:1px solid var(--line);border-radius:10px;padding:0 8px;background:var(--bg);color:inherit;font:16px Inter">${opts(a)}</select>`;
-  return `<div class="stack"><div class="between">${backBtn}<span class="tag">Admin</span></div><h1>Add real data</h1>
-  <form class="box stack" id="fProof"><h2 style="font-size:18px">Add a real post</h2><p class="muted small" style="margin:0">Paste a real TikTok comment, Reddit post, review… with its link. It shows up in the app right away.</p>
-   ${fld('Idea',sel('idea',io))}
-   ${fld('Link to the exact comment or post',inp('url','https://www.tiktok.com/@…','url'))}
-   <div class="kpi" style="grid-template-columns:repeat(2,minmax(0,1fr))">${fld('Platform',sel('p',Object.keys(P)))}${fld('Type',sel('k',Object.entries(K)))}</div>
-   ${fld('Their words',`<textarea name="x" rows="3" placeholder="What they wrote" style="border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--bg);color:inherit;font:16px Inter"></textarea>`)}
-   <div class="kpi" style="grid-template-columns:repeat(2,minmax(0,1fr))">${fld('Name / handle',inp('u','@name'))}${fld('Likes / views',inp('n','e.g. 1.2K likes'))}</div>
-   <div class="kpi" style="grid-template-columns:repeat(2,minmax(0,1fr))">${fld('Posted on',inp('at','','date'))}${fld('Stars (reviews)',sel('s',[['0','—'],'1','2','3','4','5']))}</div>
-   <div class="kpi" style="grid-template-columns:repeat(2,minmax(0,1fr))">${fld('Solved?',sel('solved',['Not solved','Partly solved','Solved','Open request']))}${fld('Lead',sel('intent',['Hot','Warm','Cold']))}</div>
-   ${fld('Why (solved or not)',inp('why','e.g. replies only share the same problem'))}
-   <button class="go" type="submit">Save post</button></form>
-  <form class="box stack" id="fIdea"><h2 style="font-size:18px">Edit an idea</h2>
-   ${fld('Idea',sel('id',io))}
-   <div class="kpi" style="grid-template-columns:repeat(2,minmax(0,1fr))">${fld('Price text',inp('price','€15 per pack'))}${fld('Start cost (€)',inp('cost','50','number'))}</div>
-   <div class="kpi" style="grid-template-columns:repeat(2,minmax(0,1fr))">${fld('People with the problem',inp('cust','37','number'))}${fld('Trend %',inp('trend','212','number'))}</div>
-   <p class="muted tiny" style="margin:0">Leave a field empty to keep it.</p><button class="go" type="submit">Save changes</button></form>
-  ${SAMPLE?`<form class="box stack" id="fAI"><h2 style="font-size:18px">New idea with AI</h2><p class="muted small" style="margin:0">Paste 3–10 real complaints about one problem. Claude turns them into a full idea.</p>
-   <textarea name="txt" rows="6" placeholder="Paste complaints here, one per line" style="border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--bg);color:inherit;font:16px Inter"></textarea>
-   <button class="go" type="submit" id="aiBtn">Make idea</button><div id="aiOut"></div></form>`:''}
-  <div class="box stack small"><b>Automatic collector</b><span class="muted">Every time you open the app (at most every 6 hours) it collects new complaints from Hacker News, Bluesky, Stack Exchange and the Problems page, and AI turns them into proof and new ideas. ${inboxRows.length} complaints collected so far, ${inboxRows.filter(r=>!r.done).length} waiting for AI.</span>
-   <button type="button" class="go" data-a="runNow">Run now</button>
-   <button type="button" class="ghost" data-a="runSocial">Get TikTok, Instagram and Reddit now</button><div id="colOut" class="muted tiny"></div></div>
-  <div class="box stack small"><b>Starter ideas</b><span class="muted">Loads the 8 example ideas and their example posts. Existing ones are kept.</span><button class="ghost" type="button" data-a="seed">Load starter ideas</button></div>
-  <div class="box stack small"><b>Clean up</b><button class="ghost" type="button" data-a="clearEx">Remove example posts of the selected idea above</button></div>
+  return `<div class="stack"><div class="between">${backBtn}<span class="tag">Admin</span></div><h1>Collector</h1>
+  <div class="box stack small"><b>Collect everything</b><span class="muted">Gets new complaints from TikTok, Instagram, Reddit, Hacker News, Bluesky, Stack Exchange, App Store and YouTube. AI turns them into proof and new ideas. Runs by itself every morning. ${inboxRows.length} complaints collected so far, ${inboxRows.filter(r=>!r.done).length} waiting for AI.</span>
+   <button type="button" class="go" data-a="runAll">Collect now</button><div id="colOut" class="muted tiny"></div></div>
   </div>`;
 }
 function service(){
@@ -645,6 +624,7 @@ document.addEventListener('click',e=>{
   if(a==='home'){hist=[];view='discover';render()}
   if(a==='pro')go('pro');
   if(a==='runSocial'){const o=$('#colOut');if(o)o.textContent='Getting TikTok, Instagram and Reddit… about a minute.';IR_AUTH.token().then(t=>fetch('/api/collect?step=6',{method:'POST',headers:{Authorization:'Bearer '+t}})).then(r=>r.json()).then(j=>{if(o)o.textContent=j.error?('Error: '+j.error):(j.found+' social comments found. The AI step turns them into proof within an hour, or tap Run now.')}).catch(x=>{if(o)o.textContent='Error: '+(x.message||'no answer')})}
+  if(a==='runAll'){const o=$('#colOut');if(o)o.textContent='Step 1/2: TikTok, Instagram and Reddit… about a minute.';IR_AUTH.token().then(t=>fetch('/api/collect?step=6',{method:'POST',headers:{Authorization:'Bearer '+t}})).then(r=>r.json()).then(j=>j.error?'TikTok/Instagram/Reddit: '+j.error:(j.found||0)+' social comments found.').catch(x=>'TikTok/Instagram/Reddit: '+(x.message||'no answer')).then(msg=>{if(o)o.textContent=msg+' Step 2/2: other sites + AI…';return autoRun(true).then(()=>{if(o)o.textContent=msg+' '+o.textContent})})}
   if(a==='runNow'){const o=$('#colOut');if(o)o.textContent='Collecting… this takes about a minute.';autoRun(true)}
   if(a==='login'){loginMode='in';go('login')}
   if(a==='next'){wi++;render();scrollTo(0,0)}
@@ -700,7 +680,7 @@ document.addEventListener('submit',async e=>{e.preventDefault();const F=Object.f
 });
 document.addEventListener('click',async e=>{const s=e.target.closest('[data-a="seed"]');if(!s||!DB)return;s.disabled=true;s.textContent='Loading…';
   try{const docs=await (await fetch('seed.json',{cache:'no-store'})).json();let n=0;for(const [p,d] of docs){const have=p.startsWith('ideas/')?rawIdeas.some(x=>'ideas/'+x.id===p):proofs.some(x=>'proof/'+x.id===p);if(have)continue;await DB.doc(p).set(d);n++}toast(n?'Loaded '+n+' items ✓':'Everything was already there')}catch(x){toast('Could not load: '+(x.message||'error'))}s.disabled=false;s.textContent='Load starter ideas'});
-document.addEventListener('click',async e=>{const b=e.target.closest('[data-a="clearEx"]');if(!b||!DB)return;const id=$('#fProof [name=idea]').value;const ex=proofs.filter(p=>p.idea===id&&p.example);
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-a="clearEx"]');if(!b||!DB)return;const f=$('#fProof [name=idea]');if(!f)return;const id=f.value;const ex=proofs.filter(p=>p.idea===id&&p.example);
   if(!ex.length){toast('No example posts left for this idea');return}
   for(const p of ex){try{await DB.doc('proof/'+p.id).delete()}catch(x){}}toast('Removed '+ex.length+' example posts')});
 if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
