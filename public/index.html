@@ -218,8 +218,8 @@ function discover(){
   const head=`<h1>Ideas people already want</h1>
   <label class="search">${ico('<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',18)}<input id="q" type="search" placeholder="Search: fitness, students, local…" value="${esc(st.q)}" aria-label="Search ideas"></label>
   <div class="scroll" style="margin-bottom:12px"><button class="chip ${st.mode==='swipe'?'on':''}" data-mode="swipe">Swipe</button><button class="chip ${st.mode==='list'?'on':''}" data-mode="list">List</button><span style="width:1px;background:var(--line);flex:none;margin:4px 2px"></span>${filters.map(f=>`<button class="chip${st.on.includes(f.k)?' on':''}" data-f="${f.k}">${f.l}</button>`).join('')}</div>`;
-  if(st.mode==='list')return head+`<div class="stack">${l.map(i=>`<button class="box stack" style="gap:7px" data-open="${i.id}"><div class="between"><span class="tag">+${i.trend}%</span><span class="muted small">Score <b class="num" style="color:var(--ink);font-size:17px">${score(i)}</b></span></div><h2 style="font-size:18px;line-height:1.2">${esc(i.t)}</h2><span class="muted small">${esc(i.cat)} · ${i.on?'Online':'Local'} · start ${i.cost?'€'+i.cost:'free'}${mine(i.id)?' · <b style="color:var(--ink)">Claimed by you</b>':''}</span></button>`).join('')||'<div class="box muted">No ideas match. Try another search.</div>'}</div><p class="note">Prototype · all ideas, people and numbers are examples</p>`;
-  if(!ideas.length)return head+`<div class="box stack" style="text-align:center;padding:28px 16px"><h2 style="font-size:20px">No ideas yet</h2>${admin?'<p class="muted small" style="margin:0">Load the starter ideas to begin.</p><button class="go" data-a="seed">Load starter ideas</button>':'<p class="muted small" style="margin:0">New ideas are coming soon.</p>'}</div>`;
+  if(st.mode==='list')return head+`<div class="stack">${l.map(i=>`<button class="box stack" style="gap:7px" data-open="${i.id}"><div class="between"><span class="tag">+${i.trend}%</span><span class="muted small">Score <b class="num" style="color:var(--ink);font-size:17px">${score(i)}</b></span></div><h2 style="font-size:18px;line-height:1.2">${esc(i.t)}</h2><span class="muted small">${esc(i.cat)} · ${i.on?'Online':'Local'} · start ${i.cost?'€'+i.cost:'free'}${mine(i.id)?' · <b style="color:var(--ink)">Claimed by you</b>':''}</span></button>`).join('')||'<div class="box muted">No ideas match. Try another search.</div>'}</div>`;
+  if(!ideas.length)return head+`<div class="box stack" style="text-align:center;padding:28px 16px"><h2 style="font-size:20px">No ideas yet</h2><p class="muted small" style="margin:0">${admin?'Go to Me → Admin and tap Collect now.':'New ideas are coming soon.'}</p></div>`;
   if(!un.length)return head+`<div class="box" style="text-align:center;padding:28px 16px"><h2 style="font-size:20px">You’ve seen them all</h2><p class="muted small">Change the filters, switch to List, or start over.</p><button class="ghost" data-a="reset">Show all ideas again</button></div>`;
   const i=un[0];
   return head+`<div class="box card" id="card" data-id="${i.id}">
@@ -644,7 +644,7 @@ document.addEventListener('click',e=>{
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
 document.addEventListener('input',e=>{if(e.target.id==='q'){st.q=e.target.value;const pos=e.target.selectionStart;render();const q=$('#q');q.focus();try{q.setSelectionRange(pos,pos)}catch(x){}}});
 const DEF={comp:[],how:[],pt:[],buy:[],time:[],earn:{n:'Not checked yet',w:'Google',rev:'—',how:'—'},cust:0,trend:0,m:5,e:5,c:5,cost:0,hrs:5,price:'—',pitch:'',prob:'',sol:'',cat:'Other',on:true};
-function build(){ideas=rawIdeas.slice().sort((a,b)=>(a.order??99)-(b.order??99)).map(r=>{const i={...DEF,...r};i.ev=proofs.filter(p=>p.idea===i.id).sort((a,b)=>String(b.at).localeCompare(String(a.at)));return i})}
+function buildData(){ideas=rawIdeas.filter(r=>r.example!==true).slice().sort((a,b)=>(a.order??99)-(b.order??99)).map(r=>{const i={...DEF,...r};i.ev=proofs.filter(p=>p.idea===i.id&&p.example!==true).sort((a,b)=>String(b.at).localeCompare(String(a.at)));return i})}
 function refresh(){if(!ready||!signedIn)return;render.soft=view==='admin';render()}
 document.addEventListener('submit',async e=>{e.preventDefault();const F=Object.fromEntries(new FormData(e.target));if(!DB&&e.target.id!=='fLogin'){toast('Not connected');return}
   try{
@@ -698,8 +698,8 @@ if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWor
   if(uid!=='me'){try{const m=await DB.doc('data/users/'+uid+'/state').get();if(m.exists){const d=m.data();st={...st,...d,days:[...new Set([...(d.days||[]),...st.days])]}}}catch(x){}}
   let got=0;const mark=()=>{if(++got>=2&&!ready){ready=true;clearTimeout(T);if(signedIn&&!st.tut)setTimeout(()=>{tutorial()},700)}};
   const rows=s=>s.docs.map(d=>({id:d.id,...d.data()}));
-  DB.collection('ideas').onSnapshot(sn=>{rawIdeas=rows(sn);build();mark();refresh()},er=>{clearTimeout(T);failed='Could not read ideas: '+((er&&(er.message||er.code))||'unknown error');render()});
-  DB.collection('proof').onSnapshot(sn=>{proofs=rows(sn);build();mark();refresh()},er=>{clearTimeout(T);failed='Could not read posts: '+((er&&(er.message||er.code))||'unknown error');render()});
+  DB.collection('ideas').onSnapshot(sn=>{rawIdeas=rows(sn);buildData();mark();refresh()},er=>{clearTimeout(T);failed='Could not read ideas: '+((er&&(er.message||er.code))||'unknown error');render()});
+  DB.collection('proof').onSnapshot(sn=>{proofs=rows(sn);buildData();mark();refresh()},er=>{clearTimeout(T);failed='Could not read posts: '+((er&&(er.message||er.code))||'unknown error');render()});
   if(admin){DB.collection('inbox').onSnapshot(sn=>{inboxRows=sn.docs.map(d=>({id:d.id,...d.data()}))},()=>{});setTimeout(()=>autoRun(false),8000)}
   DB.collection('claims').onSnapshot(sn=>{claims={};wallRows=[];votes=[];sn.docs.forEach(d=>{const x=d.data();if(d.id.startsWith('wall~'))wallRows.push({id:d.id,...x});else if(d.id.startsWith('vote~'))votes.push(x);else claims[d.id]=x});refresh()},()=>{});
 })();
