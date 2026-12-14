@@ -6,6 +6,8 @@
 //   OWNER_EMAIL     (the admin's login email)                 required for the admin button
 //   GEMINI_API_KEY or ANTHROPIC_API_KEY                       required for the AI step
 //   YOUTUBE_API_KEY                                           optional
+//   SOCIAVAULT_API_KEY  TikTok, Instagram and Reddit via SociaVault (paid per request)   optional
+// Privacy: social comments are stored without usernames, only the text and a link to the video or post.
 const SB = "https://rxnqciqwmwynayuthgbk.supabase.co";
 const PUB = "sb_publishable_I-1aGAzKcHkFvj_JJz2yZg_X_XM_1vU";
 const PHRASES = ["I wish there was an app", "someone should make", "why is there no app", "I would pay for", "is there a tool that", "so frustrating that there is no"];
@@ -119,6 +121,61 @@ async function wall(env) {
   return rows.filter((r) => r.data && r.data.type === "problem").map((r) => inbox("wall", r.path.split("/").pop(), { p: "IdeaRadar", k: "post", u: "IdeaRadar user", x: short(String(r.data.text || "")), n: "", url: "", at: r.data.at || now() }));
 }
 
+// ---- TikTok, Instagram, Reddit via SociaVault (once a day, about 12 credits) ----
+async function sv(env, path, params) {
+  const r = await fetch("https://api.sociavault.com/v1/scrape/" + path + "?" + new URLSearchParams(params), { headers: { "X-API-Key": env.SOCIAVAULT_API_KEY } });
+  if (!r.ok) throw new Error("sociavault " + path + " " + r.status + " " + (await r.text()).slice(0, 150));
+  return (await r.json()).data || {};
+}
+const vals = (o) => (Array.isArray(o) ? o : Object.values(o || {}));
+async function social(env) {
+  if (!env.SOCIAVAULT_API_KEY) throw new Error("SOCIAVAULT_API_KEY is not set");
+  const ideas = await sbGet(env, "col=eq.ideas&select=data");
+  const kws = [...new Set(ideas.map((r) => r.data.kw).filter(Boolean))];
+  const d = Math.floor(Date.now() / 864e5);
+  const pick = [kws[d % kws.length], kws[(d + 1) % kws.length]].filter(Boolean);
+  const out = [];
+  for (const kw of pick) {
+    // TikTok: search videos, then read comments of the 2 videos with most comments
+    try {
+      const s = await sv(env, "tiktok/search/keyword", { query: kw + " problem", sort_by: "relevance", date_posted: "this-month", trim: "true" });
+      const vids = vals(s.search_item_list).map((x) => x.aweme_info || x).filter((v) => v && v.aweme_id)
+        .sort((a, b) => ((b.statistics || {}).comment_count || 0) - ((a.statistics || {}).comment_count || 0)).slice(0, 2);
+      for (const v of vids) {
+        const vurl = "https://www.tiktok.com/@" + ((v.author || {}).unique_id || "user") + "/video/" + v.aweme_id;
+        const c = await sv(env, "tiktok/comments", { url: vurl, trim: "true" });
+        for (const cm of vals(c.comments).slice(0, 20)) {
+          const x = strip(cm.text);
+          if (x.length < 25) continue;
+          out.push(inbox("tt", cm.cid, { p: "TikTok", k: "comment", u: "TikTok user", x: short(x), n: (cm.digg_count || 0) + " likes", url: vurl, at: cm.create_time ? new Date(cm.create_time * 1000).toISOString() : now() }));
+        }
+      }
+    } catch (e) { console.log("tiktok", e.message); }
+    // Instagram: posts and reels for the hashtag, with their top comments included
+    try {
+      const tag = kw.replace(/[^a-z0-9]/gi, "").toLowerCase();
+      const s = await sv(env, "instagram/search/hashtag", { hashtag: tag, date_posted: "last-month" });
+      for (const p of vals(s.posts).slice(0, 6)) {
+        for (const cm of vals(p.comments).slice(0, 10)) {
+          const x = strip(cm.text);
+          if (x.length < 25) continue;
+          out.push(inbox("ig", (p.shortcode || "") + "_" + (cm.id || x.slice(0, 20)), { p: "Instagram", k: "comment", u: "Instagram user", x: short(x), n: cm.like_count ? cm.like_count + " likes" : "", url: p.url, at: cm.created_at || now() }));
+        }
+      }
+    } catch (e) { console.log("instagram", e.message); }
+    // Reddit: recent posts about the topic
+    try {
+      const s = await sv(env, "reddit/search", { query: kw, sort: "new", timeframe: "month" });
+      for (const p of vals(s.posts).slice(0, 15)) {
+        const x = strip((p.title || "") + ". " + (p.selftext || "").slice(0, 300));
+        if (x.length < 25) continue;
+        out.push(inbox("rd", p.id, { p: "Reddit", k: "post", u: "Reddit user", x: short(x), n: (p.score || 0) + " upvotes", url: p.url || ("https://www.reddit.com" + (p.permalink || "")), at: p.created_utc ? new Date(p.created_utc * 1000).toISOString() : now() }));
+      }
+    } catch (e) { console.log("reddit", e.message); }
+  }
+  return out;
+}
+
 // ---- AI ------------------------------------------------------------------
 async function ai(env, prompt) {
   if (env.ANTHROPIC_API_KEY) {
@@ -171,7 +228,7 @@ Return JSON: {"assign":[...], "new":[{"cs":[indexes], "idea":{"t":"short title",
 
 const STEPS = [
   ["Hacker News", hackerNews], ["Bluesky", bluesky], ["App Store", appStore], ["Stack Exchange", stackExchange],
-  ["YouTube and user posts", async (env) => (await youtube(env)).concat(await wall(env))], ["AI", null],
+  ["YouTube and user posts", async (env) => (await youtube(env)).concat(await wall(env))], ["AI", null], ["TikTok, Instagram and Reddit", social],
 ];
 async function runStep(env, n) {
   const [name, fn] = STEPS[n];
@@ -203,6 +260,9 @@ export default {
     return env.ASSETS.fetch(req);
   },
   async scheduled(evt, env, ctx) {
-    const d = new Date(); ctx.waitUntil(runStep(env, Math.floor((d.getUTCHours() * 60 + d.getUTCMinutes()) / 10) % STEPS.length));
+    const d = new Date(), h = d.getUTCHours(), m = d.getUTCMinutes();
+    // TikTok/Instagram/Reddit once a day at 07:00 UTC (costs credits); the free sources rotate every 10 minutes
+    if (h === 7 && m < 10 && env.SOCIAVAULT_API_KEY) ctx.waitUntil(runStep(env, 6));
+    else ctx.waitUntil(runStep(env, Math.floor((h * 60 + m) / 10) % 6));
   },
 };
