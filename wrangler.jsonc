@@ -1,8 +1,8 @@
 {
-  // Cloudflare zet bij elke push naar main de app live. worker.js verzamelt elk uur klachten (één bron per uur).
+  // Cloudflare zet bij elke push naar main de app live. worker.js verzamelt elke 5 minuten klachten, ook als de app dicht is.
   "name": "idearadar",
   "compatibility_date": "2026-12-01",
   "main": "worker.js",
   "assets": { "directory": "./public", "binding": "ASSETS" },
-  "triggers": { "crons": ["*/10 * * * *"] }
+  "triggers": { "crons": ["*/5 * * * *"] }
 }

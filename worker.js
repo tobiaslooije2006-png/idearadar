@@ -259,9 +259,9 @@ Return JSON: {"nl":{...},"de":{...},"fr":{...},"es":{...},"pt":{...},"it":{...}}
   await sbPut(env, [{ path: r.path, data: { ...d, tr } }], false);
   return 1;
 }
-async function think(env) {
+async function think(env, extras = true) {
   const items = await sbGet(env, "col=eq.inbox&data->>done=eq.false&select=path,data&order=updated_at.desc&limit=150");
-  if (!items.length) { const e = await enrich(env); return { added: 0, ideas: 0, enriched: e, translated: e ? 0 : await translate(env), note: "nothing new to process" }; }
+  if (!items.length) { if (!extras) return { added: 0, ideas: 0, note: "nothing new to process" }; const e = await enrich(env); return { added: 0, ideas: 0, enriched: e, translated: e ? 0 : await translate(env), note: "nothing new to process" }; }
   const ideas = await sbGet(env, "col=eq.ideas&select=path,data");
   const list = ideas.map((r) => ({ id: r.data.id || r.path.split("/").pop(), t: r.data.t, prob: r.data.prob }));
   const prompt = `You help young first-time founders find small business ideas from real complaints.
@@ -292,7 +292,7 @@ Numbers: cost = realistic euros to start, hrs = hours per week, mo = realistic e
   await sbPut(env, items.map((r) => ({ path: r.path, data: { ...r.data, done: true } })), false);
   let enriched = 0;
   let translated = 0;
-  try { enriched = await enrich(env); if (!enriched) translated = await translate(env); } catch (e) { console.log("enrich/translate", e.message); }
+  if (extras) try { enriched = await enrich(env); if (!enriched) translated = await translate(env); } catch (e) { console.log("enrich/translate", e.message); }
   return { added: writes.length, ideas: made, enriched, translated };
 }
 
@@ -327,6 +327,39 @@ function clean(env) {
   e.ASSETS = env.ASSETS;
   return e;
 }
+// ---- background run: works without the app open ---------------------------
+const STATUS = "status/collector";
+async function count(env, q) {
+  const r = await fetch(SB + "/rest/v1/ir_docs?select=path&" + q, { method: "HEAD", headers: sbH(env, { Prefer: "count=exact" }) });
+  const c = (r.headers.get("content-range") || "").split("/")[1];
+  return +c || 0;
+}
+async function getStatus(env) { try { const r = await sbGet(env, "path=eq." + STATUS + "&select=data"); return (r[0] && r[0].data) || {}; } catch (e) { return {}; } }
+// One background round: collect from 1-2 sources, then let the AI read up to 3 x 150 complaints, then save the status.
+async function background(env, opts = {}) {
+  const st = await getStatus(env), t = tick(), log = [];
+  const boost = opts.boost || (st.boostUntil && Date.now() < st.boostUntil);
+  const steps = [t % 6];
+  if (boost) steps.push((t + 3) % 6);
+  const socialDue = env.SOCIAVAULT_API_KEY && ((opts.social && Date.now() - (st.lastSocial || 0) > 3 * 36e5) || (new Date().getUTCHours() === 7 && Date.now() - (st.lastSocial || 0) > 20 * 36e5));
+  if (socialDue) steps.unshift(SOCIAL_STEP);
+  let found = 0;
+  for (const n of steps) { const r = await runStep(env, n); found += r.found || 0; log.push(r.step + ": " + (r.error ? "error " + r.error.slice(0, 60) : (r.found || 0))); }
+  let added = 0, made = 0, aiErr = "";
+  const rounds = steps.length > 1 ? 2 : 3;
+  for (let i = 0; i < rounds; i++) {
+    try { const r = await think(env, i === 0); added += r.added || 0; made += r.ideas || 0; if (r.note) break; }
+    catch (e) { aiErr = String(e.message || e).slice(0, 120); break; }
+  }
+  const left = await count(env, "col=eq.inbox&data->>done=eq.false");
+  const total = await count(env, "col=eq.inbox");
+  const next = { ...st, lastRun: Date.now(), lastFound: found, lastAdded: added, lastIdeas: made, left, total, aiErr, log, boost: !!boost };
+  if (socialDue) next.lastSocial = Date.now();
+  if (opts.boost) next.boostUntil = Date.now() + 60 * 6e4;
+  await sbPut(env, [{ path: STATUS, data: next }], false);
+  return next;
+}
+
 export default {
   async fetch(req, env0) {
     const env = clean(env0);
@@ -334,6 +367,7 @@ export default {
     if (u.pathname === "/api/collect") {
       if (req.method !== "POST") return new Response("POST only", { status: 405 });
       if (!(await isOwner(req, env))) return new Response(JSON.stringify({ error: "Not allowed. Is OWNER_EMAIL set in Cloudflare?" }), { status: 403, headers: { "content-type": "application/json" } });
+      if (u.searchParams.get("step") === "boost") return new Response(JSON.stringify(await background(env, { boost: true, social: true })), { headers: { "content-type": "application/json" } });
       const n = Math.max(0, Math.min(STEPS.length - 1, +u.searchParams.get("step") || 0));
       return new Response(JSON.stringify(await runStep(env, n)), { headers: { "content-type": "application/json" } });
     }
@@ -341,13 +375,7 @@ export default {
   },
   async scheduled(evt, env0, ctx) {
     const env = clean(env0);
-    const d = new Date(), h = d.getUTCHours(), m = d.getUTCMinutes();
-    // Every 10 minutes: one free source (rotating), then the AI step works through new complaints.
-    // TikTok/Instagram/Reddit once a day at 07:00 UTC (costs SociaVault credits).
-    ctx.waitUntil((async () => {
-      if (h === 7 && m < 10 && env.SOCIAVAULT_API_KEY) await runStep(env, SOCIAL_STEP);
-      else await runStep(env, tick() % 6);
-      await runStep(env, AI_STEP);
-    })());
+    // Every 5 minutes, also when nobody has the app open. "Collect now" turns on boost mode for 1 hour (2 sources per round).
+    ctx.waitUntil(background(env).catch((e) => console.log("background", e.message)));
   },
 };

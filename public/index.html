@@ -323,13 +323,20 @@ function me(){
   <p class="tiny muted" style="text-align:center">IdeaRadar · ideas come from real public posts. Names are not stored.</p></div>`;
 }
 function adminV(){
-  const waiting=inboxLeft;
+  const S=colStatus||{},now=Date.now(),boostOn=S.boostUntil&&now<S.boostUntil;
+  const since=S.lastRun?Math.floor((now-S.lastRun)/6e4):null,next=S.lastRun?Math.max(1,5-((now-S.lastRun)/6e4%5|0)):5;
+  const left=inboxLeft,per=boostOn?300:450,eta=left?Math.ceil(left/per)*5:0;
   return `<div class="stack"><div class="between">${backBtn}<span class="pill bg-p">Admin</span></div><h1>Collector</h1>
-  <div class="tiles"><div class="tile" style="min-height:0"><span class="label">Ideas</span><span class="num">${ideas.length}</span></div><div class="tile" style="min-height:0"><span class="label">Real complaints</span><span class="num">${fmt(proofs.filter(p=>!p.example).length)}</span></div><div class="tile" style="min-height:0"><span class="label">Collected</span><span class="num">${fmt(inboxTotal)}</span></div><div class="tile" style="min-height:0"><span class="label">Waiting for AI</span><span class="num">${fmt(waiting)}</span></div></div>
-  <div class="card stack"><b>Collect everything now</b><p class="small muted">TikTok, Instagram, Reddit, Hacker News, Bluesky, App Store, Stack Exchange and YouTube. Then AI turns them into ideas. Also runs by itself every 10 minutes.</p>
-  <button class="btn" data-a="runAll" ${running?'disabled':''}>${running?'<span class="spin" style="width:20px;height:20px;border-width:3px;margin:0"></span> Busy…':ico(I.bolt,18)+' Collect now'}</button><p id="colOut" class="small muted">${esc(colLog)}</p></div></div>`;
+  <div class="tiles"><div class="tile" style="min-height:0"><span class="label">Ideas</span><span class="num">${fmt(ideas.length)}</span></div><div class="tile" style="min-height:0"><span class="label">Real complaints</span><span class="num">${fmt(proofs.filter(p=>!p.example).length)}</span></div><div class="tile" style="min-height:0"><span class="label">Collected</span><span class="num">${fmt(inboxTotal)}</span></div><div class="tile" style="min-height:0"><span class="label">Waiting for AI</span><span class="num">${fmt(left)}</span></div></div>
+  <div class="card stack" style="gap:8px"><div class="row">${ico(I.clock,18,'#34D399')}<b>Runs by itself every 5 minutes, also when the app is closed.</b></div>
+   ${since!==null?`<p class="small muted">Last round: ${since} min ago · ${fmt(S.lastFound||0)} found · ${fmt(S.lastAdded||0)} linked</p><p class="small muted">Next round in about ${next} min</p>`:'<p class="small muted">No round yet.</p>'}
+   ${left?`<p class="small"><b>Ready in about ${eta} min</b></p>`:`<p class="small g"><b>All complaints are read ✓</b></p>`}
+   ${S.aiErr?`<p class="small b">AI problem: <span data-raw>${esc(S.aiErr)}</span></p>`:''}</div>
+  <div class="card stack"><b>Collect everything now</b><p class="small muted">Turbo for 1 hour: twice as many sources per round, plus TikTok, Instagram and Reddit. You can close the app.</p>
+  <button class="btn" data-a="runAll" ${running||boostOn?'disabled':''}>${running?'<span class="spin" style="width:20px;height:20px;border-width:3px;margin:0"></span> Busy…':boostOn?`Turbo is on · ${Math.ceil((S.boostUntil-now)/6e4)} min left`:ico(I.bolt,18)+' Collect now'}</button><p id="colOut" class="small muted" data-raw>${esc(colLog)}</p></div>
+  <div class="card stack" style="gap:6px"><b>What is “Waiting for AI”?</b><p class="small muted">The app first grabs posts from the internet. That is a pile of unsorted posts. Then the AI reads every post: is this a real complaint? Which idea does it belong to? Only then does it show up in the app. “Waiting for AI” is the part of the pile the AI has not read yet.</p></div>
+  </div>`;
 }
-
 // ---------- welcome / login / tour ----------
 const SLIDES=[[I.chat,'Real complaints, real ideas','IdeaRadar reads thousands of posts where people complain or wish something existed. Each problem becomes a business idea.'],[I.target,'See what matters at a glance','How big the problem is, your budget, the competition, your opening and what you can earn.'],[I.plan,'Click, start, follow the plan','Pick an idea and get clear steps from day one to your first €1,000.']];
 function welcome(){const [p,t,d]=SLIDES[wi];
@@ -393,7 +400,7 @@ document.addEventListener('input',e=>{if(e.target.id==='q'){q=e.target.value;con
 document.addEventListener('submit',async e=>{e.preventDefault();if(e.target.id!=='fLogin')return;const F=Object.fromEntries(new FormData(e.target));
   try{if(loginMode==='up'){const on=await IR_AUTH.signUp(F.email,F.password);if(!on){toast('Check your email to confirm, then log in');loginMode='in';render();return}}else await IR_AUTH.signIn(F.email,F.password);location.reload()}
   catch(x){toast(x.message||'Could not log in')}});
-let running=false;
+let running=false,colStatus=null;
 // Owner's app translates ideas that have no translation yet (the server also does this)
 let SAMPLE=null,trBusy=false;const TRK=['t','cat','prob','sol','pitch','gap','gaps','risk','how','skills','price','buy','time','pt','comp','earn','players'];
 async function autoTranslate(){
@@ -404,19 +411,13 @@ async function autoTranslate(){
     if(x&&x.nl){await DB.doc('ideas/'+r.id).update({tr:x})}}}
   catch(e){console.log('translate',e)}
   trBusy=false}
+async function loadStatus(){try{const d=await DB.doc('status/collector').get();if(d.exists)colStatus=d.data()}catch(x){}}
 async function runAll(b){
-  if(running)return;running=true;b.disabled=true;if(view==='admin')render();const plan=[[7,'TikTok, Instagram, Reddit'],[0,'Hacker News'],[1,'Bluesky'],[2,'More for each idea'],[3,'App Store'],[4,'Stack Exchange'],[5,'YouTube']];
-  const say=t=>{colLog=t;const o=$('#colOut');if(o)o.textContent=t};const log=[];
-  try{const tk=await IR_AUTH.token();const call=async n=>(await fetch('/api/collect?step='+n,{method:'POST',headers:{Authorization:'Bearer '+tk}})).json();
-    for(const [n,l] of plan){say('Busy: '+l+'…');try{const j=await call(n);log.push(l+': '+(j.error?'error ('+String(j.error).slice(0,80)+')':fmt(j.found||0)+' found'))}catch(x){log.push(l+': no answer')}}
-    let added=0,made=0,rounds=0,err='';
-    while(rounds<25){rounds++;await countNow();say('AI is reading complaints… round '+rounds+' · '+fmt(inboxLeft)+' left');
-      let j;try{j=await call(6)}catch(x){err='no answer';break}
-      if(j.error){err=String(j.error).slice(0,120);break}
-      added+=j.added||0;made+=j.ideas||0;if(j.note==='nothing new to process')break;await new Promise(r=>setTimeout(r,1500))}
-    log.push('AI: '+fmt(added)+' complaints linked, '+fmt(made)+' new ideas'+(err?' · stopped: '+err:''));
-    say('Done. '+log.join(' · '))}catch(x){say('Error: '+(x.message||x))}
-  running=false;if(view==='admin')render()}
+  if(running)return;running=true;colLog='';render();
+  try{const tk=await IR_AUTH.token();const j=await (await fetch('/api/collect?step=boost',{method:'POST',headers:{Authorization:'Bearer '+tk}})).json();
+    if(j.error)colLog='Error: '+j.error;else{colStatus=j;colLog=(j.log||[]).join(' · ')}}
+  catch(x){colLog='Error: '+(x.message||x)}
+  running=false;await countNow();if(view==='admin')render()}
 let instEvt=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEvt=e});
 if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 
@@ -438,7 +439,7 @@ if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWor
   DB.collection('proof').onSnapshot(sn=>{proofs=rows(sn);buildData();mark();refresh()},er=>{failed='Could not read posts: '+((er&&er.message)||'error');render()});
   DB.collection('claims').onSnapshot(sn=>{claims={};sn.docs.forEach(d=>{if(!d.id.includes('~')){const x=d.data();if(!x.until||new Date(x.until)>new Date())claims[d.id]=x}});refresh()},()=>{});
   if(admin){claude.use('sample').then(x=>{SAMPLE=x;setTimeout(autoTranslate,3000)}).catch(()=>{})}
-  if(admin){const cnt=async()=>{try{inboxTotal=await DB.count('inbox');inboxLeft=await DB.count('inbox',true);if(view==='admin'&&!running)refresh()}catch(x){}};cnt();setInterval(cnt,30000);countNow=cnt}
+  if(admin){const cnt=async()=>{try{inboxTotal=await DB.count('inbox');inboxLeft=await DB.count('inbox',true);if(view==='admin'&&!running)refresh()}catch(x){}};countNow=async()=>{await loadStatus();await cnt()};countNow();setInterval(countNow,20000)}
 })();
 }
 </script>
