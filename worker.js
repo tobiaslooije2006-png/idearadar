@@ -236,7 +236,44 @@ async function social(env) {
         if (x.length < 25) continue;
         out.push(inbox("rd", p.id, { p: "Reddit", k: "post", u: "Reddit user", x: short(x), n: (p.score || 0) + " upvotes", url: p.url || ("https://www.reddit.com" + (p.permalink || "")), at: p.created_utc ? new Date(p.created_utc * 1000).toISOString() : now() }));
       }
+      // Comments of the busiest post
+      const top = vals(s.posts).sort((a, b) => (b.num_comments || 0) - (a.num_comments || 0))[0];
+      if (top && top.url) {
+        const c = await sv(env, "reddit/post/comments", { url: top.url, trim: "true" });
+        for (const cm of vals(c.comments).slice(0, 40)) {
+          const x = strip(cm.body);
+          if (x.length < 30) continue;
+          out.push(inbox("rdc", cm.id, { p: "Reddit", k: "comment", u: "Reddit user", x: short(x), n: (cm.score || 0) + " upvotes", url: cm.url || ("https://www.reddit.com" + (cm.permalink || "")), at: cm.created_at_iso || (cm.created_utc ? new Date(cm.created_utc * 1000).toISOString() : now()) }));
+        }
+      }
     } catch (e) { console.log("reddit", e.message); }
+    // X (Twitter): latest posts where people complain or wish
+    try {
+      const s = await sv(env, "twitter/search", { query: kw + ' ("I wish" OR "so annoying" OR "hate" OR "why is there no" OR "someone should")', type: "Latest" });
+      const entries = (((s.result || {}).timeline || {}).instructions || []).flatMap((ins) => ins.entries || []);
+      for (const e of entries) {
+        const t = (((e.content || {}).itemContent || {}).tweet_results || {}).result;
+        const L = t && (t.legacy || (t.tweet && t.tweet.legacy));
+        if (!L) continue;
+        const x = strip(L.full_text);
+        if (x.length < 30) continue;
+        const id = t.rest_id || (t.tweet && t.tweet.rest_id);
+        out.push(inbox("x", id, { p: "X", k: "post", u: "X user", x: short(x), n: (L.favorite_count || 0) + " likes", url: "https://x.com/i/status/" + id, at: L.created_at ? new Date(L.created_at).toISOString() : now() }));
+      }
+    } catch (e) { console.log("x", e.message); }
+    // YouTube: comments of the most popular video about the problem
+    try {
+      const s = await sv(env, "youtube/search", { query: kw + " problem", sortBy: "popular" });
+      const v = vals(s.videos)[0];
+      if (v && v.url) {
+        const c = await sv(env, "youtube/video/comments", { url: v.url, order: "top" });
+        for (const cm of vals(c.comments).slice(0, 20)) {
+          const x = strip(cm.content);
+          if (x.length < 30) continue;
+          out.push(inbox("ytsv", cm.id, { p: "YouTube", k: "comment", u: "YouTube user", x: short(x), n: ((cm.engagement || {}).likes || 0) + " likes", url: v.url, at: cm.publishedTime || now() }));
+        }
+      }
+    } catch (e) { console.log("youtube", e.message); }
   }
   return out;
 }
@@ -338,7 +375,7 @@ Numbers: cost = realistic euros to start, hrs = hours per week, mo = realistic e
 
 const STEPS = [
   ["Hacker News", hackerNews], ["Bluesky", bluesky], ["More for each idea", deepen], ["App Store", appStore], ["Stack Exchange", stackExchange],
-  ["YouTube and user posts", async (env) => (await youtube(env)).concat(await wall(env))], ["AI", null], ["TikTok, Instagram and Reddit", social], ["Mastodon", mastodon], ["Lemmy", lemmy],
+  ["YouTube and user posts", async (env) => (await youtube(env)).concat(await wall(env))], ["AI", null], ["TikTok, Instagram, Reddit, X and YouTube", social], ["Mastodon", mastodon], ["Lemmy", lemmy],
 ];
 const FREE = [0, 1, 2, 3, 4, 5, 8, 9];
 const AI_STEP = 6, SOCIAL_STEP = 7;
@@ -382,7 +419,7 @@ async function background(env, opts = {}) {
   const boost = opts.boost || (st.boostUntil && Date.now() < st.boostUntil);
   const steps = [FREE[t % FREE.length], FREE[(t + 4) % FREE.length]];
   const socialDue = env.SOCIAVAULT_API_KEY && ((opts.social && Date.now() - (st.lastSocial || 0) > 3 * 36e5) || (new Date().getUTCHours() === 7 && Date.now() - (st.lastSocial || 0) > 20 * 36e5));
-  if (socialDue) steps.unshift(SOCIAL_STEP);
+  if (socialDue) steps.splice(0, steps.length, SOCIAL_STEP); // social uses many requests, so it gets the round alone
   let found = 0;
   for (const n of steps) { const r = await runStep(env, n); found += r.found || 0; log.push(r.step + ": " + (r.error ? "error " + r.error.slice(0, 60) : (r.found || 0))); }
   let added = 0, made = 0, aiErr = "";
