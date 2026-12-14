@@ -325,7 +325,7 @@ function adminV(){
   return `<div class="stack"><div class="between">${backBtn}<span class="pill bg-p">Admin</span></div><h1>Collector</h1>
   <div class="tiles"><div class="tile" style="min-height:0"><span class="label">Ideas</span><span class="num">${ideas.length}</span></div><div class="tile" style="min-height:0"><span class="label">Real complaints</span><span class="num">${fmt(proofs.filter(p=>!p.example).length)}</span></div><div class="tile" style="min-height:0"><span class="label">Collected</span><span class="num">${fmt(inboxRows.length)}</span></div><div class="tile" style="min-height:0"><span class="label">Waiting for AI</span><span class="num">${fmt(waiting)}</span></div></div>
   <div class="card stack"><b>Collect everything now</b><p class="small muted">TikTok, Instagram, Reddit, Hacker News, Bluesky, App Store, Stack Exchange and YouTube. Then AI turns them into ideas. Also runs by itself every 10 minutes.</p>
-  <button class="btn" data-a="runAll">${ico(I.bolt,18)} Collect now</button><p id="colOut" class="small muted">${esc(colLog)}</p></div></div>`;
+  <button class="btn" data-a="runAll" ${running?'disabled':''}>${running?'<span class="spin" style="width:20px;height:20px;border-width:3px;margin:0"></span> Busy…':ico(I.bolt,18)+' Collect now'}</button><p id="colOut" class="small muted">${esc(colLog)}</p></div></div>`;
 }
 
 // ---------- welcome / login / tour ----------
@@ -391,8 +391,9 @@ document.addEventListener('input',e=>{if(e.target.id==='q'){q=e.target.value;con
 document.addEventListener('submit',async e=>{e.preventDefault();if(e.target.id!=='fLogin')return;const F=Object.fromEntries(new FormData(e.target));
   try{if(loginMode==='up'){const on=await IR_AUTH.signUp(F.email,F.password);if(!on){toast('Check your email to confirm, then log in');loginMode='in';render();return}}else await IR_AUTH.signIn(F.email,F.password);location.reload()}
   catch(x){toast(x.message||'Could not log in')}});
+let running=false;
 async function runAll(b){
-  b.disabled=true;const plan=[[7,'TikTok, Instagram, Reddit'],[0,'Hacker News'],[1,'Bluesky'],[2,'More for each idea'],[3,'App Store'],[4,'Stack Exchange'],[5,'YouTube']];
+  if(running)return;running=true;b.disabled=true;if(view==='admin')render();const plan=[[7,'TikTok, Instagram, Reddit'],[0,'Hacker News'],[1,'Bluesky'],[2,'More for each idea'],[3,'App Store'],[4,'Stack Exchange'],[5,'YouTube']];
   const say=t=>{colLog=t;const o=$('#colOut');if(o)o.textContent=t};const log=[];
   try{const tk=await IR_AUTH.token();const call=async n=>(await fetch('/api/collect?step='+n,{method:'POST',headers:{Authorization:'Bearer '+tk}})).json();
     for(const [n,l] of plan){say('Busy: '+l+'…');try{const j=await call(n);log.push(l+': '+(j.error?'error ('+String(j.error).slice(0,80)+')':fmt(j.found||0)+' found'))}catch(x){log.push(l+': no answer')}}
@@ -403,7 +404,7 @@ async function runAll(b){
       added+=j.added||0;made+=j.ideas||0;if(j.note==='nothing new to process')break;await new Promise(r=>setTimeout(r,1500))}
     log.push('AI: '+fmt(added)+' complaints linked, '+fmt(made)+' new ideas'+(err?' · stopped: '+err:''));
     say('Done. '+log.join(' · '))}catch(x){say('Error: '+(x.message||x))}
-  b.disabled=false}
+  running=false;if(view==='admin')render()}
 let instEvt=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEvt=e});
 if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 

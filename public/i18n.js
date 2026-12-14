@@ -2,6 +2,7 @@
 // Order: nl, de, fr, es, pt, it
 window.IR_LANGS = [["en", "English"], ["nl", "Nederlands"], ["de", "Deutsch"], ["fr", "Français"], ["es", "Español"], ["pt", "Português"], ["it", "Italiano"]];
 window.IR_DICT = {
+"Busy…": ["Bezig…", "Läuft…", "En cours…", "Trabajando…", "Trabalhando…", "In corso…"],
 "Translate": ["Vertaal", "Übersetzen", "Traduire", "Traducir", "Traduzir", "Traduci"],
 "Collector": ["Verzamelaar", "Sammler", "Collecteur", "Recolector", "Coletor", "Raccoglitore"],
 "Real complaints": ["Echte klachten", "Echte Beschwerden", "Vraies plaintes", "Quejas reales", "Reclamações reais", "Lamentele reali"],
