@@ -18,6 +18,7 @@ const strip = (h) => String(h || "").replace(/<[^>]+>/g, " ").replace(/&#x27;/g,
 const short = (t, n = 400) => (t.length > n ? t.slice(0, n - 1) + "…" : t);
 const now = () => new Date().toISOString();
 
+const svKey = (env) => { const v = String(env.SOCIAVAULT_API_KEY || ""); const m = v.match(/sk_[A-Za-z0-9_\-]+/); return m ? m[0] : v.replace(/[^\x21-\x7e]/g, "").replace(/['"]/g, ""); };
 const sbH = (env, extra) => ({ apikey: env.SB_SERVICE_KEY, Authorization: "Bearer " + env.SB_SERVICE_KEY, "Content-Type": "application/json", ...extra });
 async function sbGet(env, q) {
   const r = await fetch(SB + "/rest/v1/ir_docs?" + q, { headers: sbH(env) });
@@ -123,7 +124,7 @@ async function wall(env) {
 
 // ---- TikTok, Instagram, Reddit via SociaVault (once a day, about 12 credits) ----
 async function sv(env, path, params) {
-  const r = await fetch("https://api.sociavault.com/v1/scrape/" + path + "?" + new URLSearchParams(params), { headers: { "X-API-Key": env.SOCIAVAULT_API_KEY } });
+  const r = await fetch("https://api.sociavault.com/v1/scrape/" + path + "?" + new URLSearchParams(params), { headers: { "X-API-Key": svKey(env) } });
   if (!r.ok) throw new Error("sociavault " + path + " " + r.status + " " + (await r.text()).slice(0, 150));
   return (await r.json()).data || {};
 }
