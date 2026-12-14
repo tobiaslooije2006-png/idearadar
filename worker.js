@@ -1,0 +1,208 @@
+// IdeaRadar worker: serves the app (public/) and collects complaints automatically.
+// Every hour one step runs (cron). Steps 0-3 collect from open sources, step 4 adds YouTube and
+// user posts, step 5 lets AI turn new complaints into proof for existing ideas or into new ideas.
+// Settings (Cloudflare → idearadar → Settings → Variables and Secrets):
+//   SB_SERVICE_KEY  (Supabase secret / service_role key)    required
+//   OWNER_EMAIL     (the admin's login email)                 required for the admin button
+//   GEMINI_API_KEY or ANTHROPIC_API_KEY                       required for the AI step
+//   YOUTUBE_API_KEY                                           optional
+const SB = "https://rxnqciqwmwynayuthgbk.supabase.co";
+const PUB = "sb_publishable_I-1aGAzKcHkFvj_JJz2yZg_X_XM_1vU";
+const PHRASES = ["I wish there was an app", "someone should make", "why is there no app", "I would pay for", "is there a tool that", "so frustrating that there is no"];
+const APP_TERMS = ["budget planner", "meal prep", "plant care", "study planner", "habit tracker", "dog walking", "workout tracker", "subtitles"];
+const UA = { "User-Agent": "IdeaRadar/1.0" };
+
+const strip = (h) => String(h || "").replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/&gt;/g, ">").replace(/&lt;/g, "<").replace(/\s+/g, " ").trim();
+const short = (t, n = 400) => (t.length > n ? t.slice(0, n - 1) + "…" : t);
+const now = () => new Date().toISOString();
+
+const sbH = (env, extra) => ({ apikey: env.SB_SERVICE_KEY, Authorization: "Bearer " + env.SB_SERVICE_KEY, "Content-Type": "application/json", ...extra });
+async function sbGet(env, q) {
+  const r = await fetch(SB + "/rest/v1/ir_docs?" + q, { headers: sbH(env) });
+  if (!r.ok) throw new Error("db read " + r.status + " " + (await r.text()).slice(0, 200));
+  return r.json();
+}
+async function sbPut(env, rows, ignoreDup) {
+  if (!rows.length) return 0;
+  const r = await fetch(SB + "/rest/v1/ir_docs", {
+    method: "POST",
+    headers: sbH(env, { Prefer: "return=minimal,resolution=" + (ignoreDup ? "ignore-duplicates" : "merge-duplicates") }),
+    body: JSON.stringify(rows.map((x) => ({ path: x.path, col: x.path.split("/").slice(0, -1).join("/"), data: x.data, updated_at: now() }))),
+  });
+  if (!r.ok) throw new Error("db write " + r.status + " " + (await r.text()).slice(0, 200));
+  return rows.length;
+}
+const inbox = (src, id, d) => ({ path: "inbox/" + (src + "-" + id).replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 120), data: { ...d, src, done: false, found: now() } });
+async function getJSON(url) {
+  const r = await fetch(url, { headers: UA });
+  if (!r.ok) throw new Error(url.split("?")[0] + " " + r.status);
+  return r.json();
+}
+
+// ---- sources -------------------------------------------------------------
+async function hackerNews() {
+  const out = [];
+  for (const q of PHRASES) {
+    const j = await getJSON("https://hn.algolia.com/api/v1/search_by_date?tags=comment&hitsPerPage=15&query=" + encodeURIComponent(q));
+    for (const h of j.hits || []) {
+      const x = strip(h.comment_text);
+      if (x.length < 40) continue;
+      out.push(inbox("hn", h.objectID, { p: "Hacker News", k: "comment", u: h.author || "Anonymous", x: short(x), n: "", url: "https://news.ycombinator.com/item?id=" + h.objectID, at: h.created_at }));
+    }
+  }
+  return out;
+}
+async function bluesky() {
+  const out = [];
+  for (const q of PHRASES) {
+    const j = await getJSON("https://api.bsky.app/xrpc/app.bsky.feed.searchPosts?sort=latest&limit=25&q=" + encodeURIComponent('"' + q + '"'));
+    for (const p of j.posts || []) {
+      const x = strip(p.record && p.record.text);
+      if (x.length < 30) continue;
+      const rkey = String(p.uri || "").split("/").pop();
+      const h = p.author && p.author.handle;
+      out.push(inbox("bsky", rkey, { p: "Bluesky", k: "post", u: "@" + h, x: short(x), n: (p.likeCount || 0) + " likes", url: "https://bsky.app/profile/" + h + "/post/" + rkey, at: p.indexedAt }));
+    }
+  }
+  return out;
+}
+async function appStore(env) {
+  const out = [];
+  let terms = APP_TERMS;
+  try { const ideas = await sbGet(env, "col=eq.ideas&select=data"); terms = [...new Set(ideas.map((r) => r.data.kw).filter(Boolean).concat(APP_TERMS))].slice(0, 6); } catch (e) {}
+  for (const t of terms) {
+    const s = await getJSON("https://itunes.apple.com/search?entity=software&limit=1&country=us&term=" + encodeURIComponent(t));
+    const app = (s.results || [])[0];
+    if (!app) continue;
+    const j = await getJSON("https://itunes.apple.com/us/rss/customerreviews/page=1/id=" + app.trackId + "/sortby=mostrecent/json");
+    for (const e of (j.feed && j.feed.entry) || []) {
+      const stars = +(e["im:rating"] && e["im:rating"].label);
+      if (!stars || stars > 2) continue;
+      const x = strip((e.title && e.title.label ? e.title.label + ". " : "") + (e.content && e.content.label));
+      out.push(inbox("apple", e.id && e.id.label, { p: "App Store", k: "review", u: "Review of " + app.trackName, x: short(x), n: stars + " stars", s: stars, url: app.trackViewUrl, at: (e.updated && e.updated.label) || now() }));
+    }
+  }
+  return out;
+}
+async function stackExchange() {
+  const out = [];
+  for (const site of ["softwarerecs", "webapps"]) {
+    const j = await getJSON("https://api.stackexchange.com/2.3/questions?order=desc&sort=creation&pagesize=25&filter=withbody&site=" + site);
+    for (const q of j.items || []) {
+      const x = strip(q.title + ". " + strip(q.body).slice(0, 300));
+      out.push(inbox("se", site + q.question_id, { p: "Stack Exchange", k: "post", u: (q.owner && q.owner.display_name) || "Anonymous", x: short(x), n: (q.view_count || 0) + " views", url: q.link, at: new Date(q.creation_date * 1000).toISOString() }));
+    }
+  }
+  return out;
+}
+async function youtube(env) {
+  if (!env.YOUTUBE_API_KEY) return [];
+  const out = [];
+  for (const q of ["meal prep problems", "small business struggles", "student life hacks"]) {
+    const s = await getJSON("https://www.googleapis.com/youtube/v3/search?part=id&type=video&order=relevance&maxResults=2&key=" + env.YOUTUBE_API_KEY + "&q=" + encodeURIComponent(q));
+    for (const v of s.items || []) {
+      const vid = v.id && v.id.videoId;
+      if (!vid) continue;
+      const c = await getJSON("https://www.googleapis.com/youtube/v3/commentThreads?part=snippet&order=relevance&maxResults=20&videoId=" + vid + "&key=" + env.YOUTUBE_API_KEY);
+      for (const t of c.items || []) {
+        const sn = t.snippet.topLevelComment.snippet;
+        const x = strip(sn.textDisplay);
+        if (x.length < 40) continue;
+        out.push(inbox("yt", t.id, { p: "YouTube", k: "comment", u: sn.authorDisplayName || "Anonymous", x: short(x), n: (sn.likeCount || 0) + " likes", url: "https://www.youtube.com/watch?v=" + vid + "&lc=" + t.id, at: sn.publishedAt }));
+      }
+    }
+  }
+  return out;
+}
+async function wall(env) {
+  const rows = await sbGet(env, "col=eq.wall&select=path,data&order=updated_at.desc&limit=100");
+  return rows.filter((r) => r.data && r.data.type === "problem").map((r) => inbox("wall", r.path.split("/").pop(), { p: "IdeaRadar", k: "post", u: "IdeaRadar user", x: short(String(r.data.text || "")), n: "", url: "", at: r.data.at || now() }));
+}
+
+// ---- AI ------------------------------------------------------------------
+async function ai(env, prompt) {
+  if (env.ANTHROPIC_API_KEY) {
+    const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" }, body: JSON.stringify({ model: env.AI_MODEL || "claude-haiku-5-5", max_tokens: 6000, messages: [{ role: "user", content: prompt + "\n\nAnswer ONLY with valid JSON." }] }) });
+    if (!r.ok) throw new Error("ai " + r.status + " " + (await r.text()).slice(0, 200));
+    return ((await r.json()).content || []).filter((c) => c.type === "text").map((c) => c.text).join("");
+  }
+  if (env.GEMINI_API_KEY) {
+    const r = await fetch("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", { method: "POST", headers: { Authorization: "Bearer " + env.GEMINI_API_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ model: env.AI_MODEL || "gemini-2.5-flash", response_format: { type: "json_object" }, messages: [{ role: "user", content: prompt }] }) });
+    if (!r.ok) throw new Error("ai " + r.status + " " + (await r.text()).slice(0, 200));
+    return (await r.json()).choices[0].message.content || "";
+  }
+  throw new Error("no AI key set");
+}
+const parse = (t) => { t = String(t).replace(/^```(json)?/i, "").replace(/```\s*$/, "").trim(); return JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1)); };
+const slug = (t) => String(t || "idea").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) + "-" + Date.now().toString(36);
+
+async function think(env) {
+  const items = await sbGet(env, "col=eq.inbox&data->>done=eq.false&select=path,data&order=updated_at.desc&limit=60");
+  if (!items.length) return { added: 0, ideas: 0, note: "nothing new to process" };
+  const ideas = await sbGet(env, "col=eq.ideas&select=path,data");
+  const list = ideas.map((r) => ({ id: r.data.id || r.path.split("/").pop(), t: r.data.t, prob: r.data.prob }));
+  const prompt = `You help young first-time founders find small business ideas from real complaints.
+Existing ideas: ${JSON.stringify(list)}
+New complaints (index: text):
+${items.map((r, i) => i + ": " + String(r.data.x).slice(0, 300)).join("\n")}
+Tasks:
+1. For each complaint that clearly fits an existing idea, add {"c": index, "idea": existing id, "intent": "Hot" if they ask for a solution or would pay, else "Warm", "solved": "Not solved" or "Partly solved", "why": short reason}.
+2. If 3 or more complaints share a NEW problem that a young person could solve cheaply (a product or service, not big software), create a new idea.
+3. Ignore spam, jokes, politics and complaints with no business opportunity.
+Return JSON: {"assign":[...], "new":[{"cs":[indexes], "idea":{"t":"short title","cat":"one word","on":true,"prob":"problem in one sentence","sol":"solution in one sentence starting with You","pitch":"one sentence","price":"price text with €","cost":0,"hrs":0,"m":5,"e":5,"c":5,"trend":0,"kw":"2-3 word keyword","how":["4-5 short steps"],"buy":[["item",0]],"time":[["task",0]],"pt":[["partner type","what they do","how to find them"]],"comp":[{"n":"name","w":"platform","pr":"price","r":0,"rv":0,"weak":"weak spot"}],"earn":{"n":"who","w":"platform","rev":"estimate","how":"how estimated"}}}]}`;
+  const res = parse(await ai(env, prompt));
+  const writes = [];
+  const proof = (r, idea, a) => ({ path: "proof/" + idea + "-" + r.path.split("/").pop(), data: { idea, p: r.data.p, k: r.data.k, u: r.data.u, x: r.data.x, n: r.data.n || "", s: r.data.s || 0, url: r.data.url || "", at: r.data.at || now(), solved: (a && a.solved) || "Not solved", why: (a && a.why) || "Found automatically", intent: (a && a.intent) || "Warm", example: false, auto: true } });
+  const known = new Set(list.map((x) => x.id));
+  for (const a of res.assign || []) { const r = items[a.c]; if (r && known.has(a.idea)) writes.push(proof(r, a.idea, a)); }
+  let made = 0;
+  for (const n of res.new || []) {
+    const cs = (n.cs || []).filter((i) => items[i]);
+    if (cs.length < 3 || !n.idea || !n.idea.t) continue;
+    const id = slug(n.idea.t);
+    writes.push({ path: "ideas/" + id, data: { ...n.idea, id, cust: cs.length, order: 100 + made, example: false, auto: true, created: now() } });
+    cs.forEach((i) => writes.push(proof(items[i], id, null)));
+    made++;
+  }
+  await sbPut(env, writes, false);
+  await sbPut(env, items.map((r) => ({ path: r.path, data: { ...r.data, done: true } })), false);
+  return { added: writes.length, ideas: made };
+}
+
+const STEPS = [
+  ["Hacker News", hackerNews], ["Bluesky", bluesky], ["App Store", appStore], ["Stack Exchange", stackExchange],
+  ["YouTube and user posts", async (env) => (await youtube(env)).concat(await wall(env))], ["AI", null],
+];
+async function runStep(env, n) {
+  const [name, fn] = STEPS[n];
+  if (!env.SB_SERVICE_KEY) return { step: name, error: "SB_SERVICE_KEY is not set in Cloudflare" };
+  try {
+    if (!fn) return { step: name, ...(await think(env)) };
+    const rows = await fn(env);
+    await sbPut(env, rows, true);
+    return { step: name, found: rows.length };
+  } catch (e) { return { step: name, error: String(e.message || e) }; }
+}
+async function isOwner(req, env) {
+  const t = (req.headers.get("Authorization") || "").replace(/^Bearer /, "");
+  if (!t || !env.OWNER_EMAIL) return false;
+  const r = await fetch(SB + "/auth/v1/user", { headers: { apikey: PUB, Authorization: "Bearer " + t } });
+  if (!r.ok) return false;
+  return String((await r.json()).email || "").toLowerCase() === String(env.OWNER_EMAIL).toLowerCase();
+}
+
+export default {
+  async fetch(req, env) {
+    const u = new URL(req.url);
+    if (u.pathname === "/api/collect") {
+      if (req.method !== "POST") return new Response("POST only", { status: 405 });
+      if (!(await isOwner(req, env))) return new Response(JSON.stringify({ error: "Not allowed. Is OWNER_EMAIL set in Cloudflare?" }), { status: 403, headers: { "content-type": "application/json" } });
+      const n = Math.max(0, Math.min(STEPS.length - 1, +u.searchParams.get("step") || 0));
+      return new Response(JSON.stringify(await runStep(env, n)), { headers: { "content-type": "application/json" } });
+    }
+    return env.ASSETS.fetch(req);
+  },
+  async scheduled(evt, env, ctx) {
+    ctx.waitUntil(runStep(env, new Date().getUTCHours() % STEPS.length));
+  },
+};

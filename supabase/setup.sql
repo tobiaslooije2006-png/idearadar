@@ -51,3 +51,10 @@ grant usage on schema public to anon, authenticated;
 grant select on public.ir_docs to anon;
 grant select, insert, update, delete on public.ir_docs to authenticated;
 grant execute on function public.ir_is_owner() to anon, authenticated;
+-- IdeaRadar stap 2: Problems-pagina (posts + "Me too")
+drop policy if exists ir_wall_read on public.ir_docs;
+drop policy if exists ir_wall_insert on public.ir_docs;
+drop policy if exists ir_wall_delete on public.ir_docs;
+create policy ir_wall_read on public.ir_docs for select using (col in ('wall','votes') and auth.uid() is not null);
+create policy ir_wall_insert on public.ir_docs for insert with check (col in ('wall','votes') and auth.uid() is not null and data->>'by' = auth.uid()::text);
+create policy ir_wall_delete on public.ir_docs for delete using (col in ('wall','votes') and data->>'by' = auth.uid()::text);

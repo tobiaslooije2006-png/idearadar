@@ -96,6 +96,7 @@
     async signIn(email, password) { const { error } = await sb.auth.signInWithPassword({ email, password }); if (error) throw error; },
     async signUp(email, password) { const { data, error } = await sb.auth.signUp({ email, password }); if (error) throw error; return !!data.session; },
     async signOut() { await sb.auth.signOut(); },
+    async token() { const { data } = await sb.auth.getSession(); return data.session ? data.session.access_token : ''; },
     async reset(email) { const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin }); if (error) throw error; },
   };
   window.claude = {
