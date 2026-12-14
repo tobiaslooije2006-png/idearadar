@@ -240,7 +240,7 @@ Be realistic and conservative. mo = euros per month after 3 months for a beginne
   const keep = {};
   for (const k of ["cost", "buy", "hrs", "time", "price", "comp", "players", "gap", "gaps", "risk", "skills", "diff", "mo", "earn", "pt", "how", "kw"]) if (x[k] !== undefined && x[k] !== "") keep[k] = x[k];
   if (!keep.gap) keep.gap = "—";
-  await sbPut(env, [{ path: r.path, data: { ...d, ...keep } }], false);
+  await sbPut(env, [{ path: r.path, data: { ...d, ...keep, tr: null } }], false);
   return 1;
 }
 const LANGS = ["nl", "de", "fr", "es", "pt", "it"];

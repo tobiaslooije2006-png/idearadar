@@ -392,6 +392,16 @@ document.addEventListener('submit',async e=>{e.preventDefault();if(e.target.id!=
   try{if(loginMode==='up'){const on=await IR_AUTH.signUp(F.email,F.password);if(!on){toast('Check your email to confirm, then log in');loginMode='in';render();return}}else await IR_AUTH.signIn(F.email,F.password);location.reload()}
   catch(x){toast(x.message||'Could not log in')}});
 let running=false;
+// Owner's app translates ideas that have no translation yet (the server also does this)
+let SAMPLE=null,trBusy=false;const TRK=['t','cat','prob','sol','pitch','gap','gaps','risk','how','skills','price','buy','time','pt','comp','earn','players'];
+async function autoTranslate(){
+  if(trBusy||!SAMPLE||!DB)return;trBusy=true;
+  try{for(const r of rawIdeas.filter(r=>r.example!==true&&!(r.tr&&r.tr.it&&r.tr.nl))){
+    const src={};TRK.forEach(k=>{if(r[k]!==undefined&&r[k]!=='')src[k]=r[k]});
+    const x=await SAMPLE.json('Translate this business idea for young first-time founders into Dutch (nl), German (de), French (fr), Spanish (es), Portuguese (pt) and Italian (it). Simple, natural words. Keep the same JSON keys, structure and numbers in every language. Translate only text; keep brand and company names as they are. Keep players.level as Low, Medium or High in English.\n'+JSON.stringify(src)+'\nReturn ONLY JSON: {"nl":{...},"de":{...},"fr":{...},"es":{...},"pt":{...},"it":{...}}');
+    if(x&&x.nl){await DB.doc('ideas/'+r.id).update({tr:x})}}}
+  catch(e){console.log('translate',e)}
+  trBusy=false}
 async function runAll(b){
   if(running)return;running=true;b.disabled=true;if(view==='admin')render();const plan=[[7,'TikTok, Instagram, Reddit'],[0,'Hacker News'],[1,'Bluesky'],[2,'More for each idea'],[3,'App Store'],[4,'Stack Exchange'],[5,'YouTube']];
   const say=t=>{colLog=t;const o=$('#colOut');if(o)o.textContent=t};const log=[];
@@ -422,9 +432,10 @@ if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWor
   let got=0;setTimeout(()=>{if(!ready&&got>=1)got=1,mark()},8000);const mark=()=>{if(++got>=2&&!ready){failed='';ready=true;clearTimeout(T);render();if(!st.tut)setTimeout(()=>{ti=0;tour()},700)}};
   const rows=s=>s.docs.map(d=>({id:d.id,...d.data()}));
   const refresh=()=>{if(ready&&!$('#veil').classList.contains('on')&&$('#spot').style.display!=='block'&&document.activeElement?.id!=='q')render()};
-  DB.collection('ideas').onSnapshot(sn=>{rawIdeas=rows(sn);buildData();mark();refresh()},er=>{failed='Could not read ideas: '+((er&&er.message)||'error');render()});
+  DB.collection('ideas').onSnapshot(sn=>{rawIdeas=rows(sn);buildData();mark();refresh();if(admin)setTimeout(autoTranslate,2000)},er=>{failed='Could not read ideas: '+((er&&er.message)||'error');render()});
   DB.collection('proof').onSnapshot(sn=>{proofs=rows(sn);buildData();mark();refresh()},er=>{failed='Could not read posts: '+((er&&er.message)||'error');render()});
   DB.collection('claims').onSnapshot(sn=>{claims={};sn.docs.forEach(d=>{if(!d.id.includes('~')){const x=d.data();if(!x.until||new Date(x.until)>new Date())claims[d.id]=x}});refresh()},()=>{});
+  if(admin){claude.use('sample').then(x=>{SAMPLE=x;setTimeout(autoTranslate,3000)}).catch(()=>{})}
   if(admin)DB.collection('inbox').onSnapshot(sn=>{inboxRows=sn.docs.map(d=>({id:d.id,...d.data()}));if(view==='admin')refresh()},()=>{});
 })();
 }
