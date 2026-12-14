@@ -45,3 +45,9 @@ create policy ir_user_state on public.ir_docs for all using (path like 'data/use
 do $$ begin
   alter publication supabase_realtime add table public.ir_docs;
 exception when others then null; end $$;
+
+-- Rechten voor de app (nieuwe Supabase-projecten geven die niet meer vanzelf)
+grant usage on schema public to anon, authenticated;
+grant select on public.ir_docs to anon;
+grant select, insert, update, delete on public.ir_docs to authenticated;
+grant execute on function public.ir_is_owner() to anon, authenticated;

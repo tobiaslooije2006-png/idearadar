@@ -194,8 +194,9 @@ function go(v,id){hist.push([view,cur]);view=v;if(id!==undefined)cur=id;render()
 function render(){
   if(view==='admin'&&$('#fProof')&&render.soft){render.soft=false;return}
   $('#streak').innerHTML=`${ico('<path d="M12 2c1 4 5 6 5 11a5 5 0 0 1-10 0c0-3 2-4 2-7 2 1 3 3 3 5"/>',14)}${st.days.length}-day streak`;
-  $('#main').innerHTML=(!ready?loading:{discover,idea,claim,checkout,paying,claimed,test,build,radar,route,me,pro,service,post,admin:adminV,login}[view])();
+  $('#main').innerHTML=(view==='welcome'?welcome:view==='login'?login:!ready?loading:{discover,idea,claim,checkout,paying,claimed,test,build,radar,route,me,pro,service,post,admin:adminV,login}[view])();
   const a=actions();$('#act').hidden=!a;$('#act').firstElementChild.innerHTML=a||'';$('#main').classList.toggle('act',!!a);
+  document.querySelector('nav').style.display=signedIn?'':'none';document.querySelector('.top').style.display=signedIn?'':'none';
   const tabs=[['discover','Discover','<rect x="4" y="3" width="16" height="18" rx="3"/>'],['radar','Radar','<circle cx="12" cy="12" r="9"/><path d="M12 12l5-5"/>'],['route','My route','<path d="M4 19h4l4-8 4 4 4-10"/>'],['me','Me','<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>']];
   const on=view==='service'?'route':['radar','route','me'].includes(view)?view:view==='pro'?'me':'discover';
   $('#nav').innerHTML=tabs.map(([k,l,p])=>`<button class="${k===on?'on':''}" data-nav="${k}">${ico(p)}${l}</button>`).join('');
@@ -404,9 +405,26 @@ function post(){
 }
 function loading(){return failed?`<div class="box stack" style="margin-top:20px;text-align:center"><h2 style="font-size:20px">Can’t load the ideas</h2><p class="muted small" style="margin:0">${esc(failed)}</p></div>`:`<div class="box" style="text-align:center;padding:50px 20px;margin-top:20px"><div class="spin"></div><p class="muted small">Loading ideas…</p></div>`}
 const opts=(a,sel)=>a.map(x=>{const [v,l]=Array.isArray(x)?x:[x,x];return `<option value="${esc(v)}"${v===sel?' selected':''}>${esc(l)}</option>`}).join('');
-let loginMode='in';
-function login(){
-  return `<div class="stack"><div class="between">${backBtn}<span></span></div><h1>${loginMode==='up'?'Create your account':'Log in'}</h1>
+let loginMode='up',wi=0,signedIn=false;
+const SLIDES=[
+ ['Find a business people already want','We scan TikTok, Reddit, reviews and more for real complaints. Every complaint is a problem someone wants solved.','<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12l6-6"/>'],
+ ['See the proof, not guesses','Every idea shows the real posts behind it, the competitors and the people who already have the problem: your first customers.','<path d="M4 5h16v11H8l-4 4z"/><path d="M8 10h8"/>'],
+ ['Claim it and start','Claim an idea so nobody else in the app sees it. Then follow a simple daily route to your first €1,000.','<path d="M4 19h4l4-8 4 4 4-10"/>']];
+function welcome(){
+  if(wi<SLIDES.length){const [h,t,p]=SLIDES[wi];
+  return `<div class="stack" style="min-height:70vh;justify-content:center;text-align:center;align-items:center;gap:18px;padding-top:20px">
+   <div style="width:120px;height:120px;border-radius:32px;background:var(--dark);display:grid;place-items:center">${ico(p,56,'#C6F432')}</div>
+   <h1 style="font-size:30px;max-width:340px">${h}</h1><p class="muted" style="margin:0;max-width:340px">${t}</p>
+   <div class="rowx" style="justify-content:center;gap:6px" aria-hidden="true">${SLIDES.map((x,k)=>`<span style="width:${k===wi?22:8}px;height:8px;border-radius:4px;background:${k===wi?'var(--lime)':'var(--line)'}"></span>`).join('')}<span style="width:8px;height:8px;border-radius:4px;background:var(--line)"></span></div>
+   <button class="go" style="width:100%;max-width:340px" data-a="next">${wi===SLIDES.length-1?'Get started':'Next'}</button>
+   <button class="small muted" style="min-height:40px" data-a="skipIntro">Skip</button></div>`}
+  return login(true);
+}
+const TUT=[['Swipe through ideas','Swipe right to save an idea, left to skip it. Or switch to List to scroll and search.'],['Tap anything with ⓘ','Every number has a short step-by-step explanation: start cost, score, trend, customers.'],['Check the proof','Open an idea to see the real posts, the competitors and the people who already have the problem.'],['Claim and follow your route','Claim an idea for €29 so nobody else sees it. My route then gives you one small task a day.']];
+let ti=0;
+function tutorial(){const [h,t]=TUT[ti];$('#sheet').innerHTML=`<div class="grab"></div><span class="tag">Quick tour · ${ti+1}/${TUT.length}</span><h2 id="sh" style="font-size:22px;margin:12px 0 8px">${h}</h2><p class="muted" style="margin:0">${t}</p><button class="go" style="width:100%;margin-top:20px" data-a="tutNext">${ti===TUT.length-1?'Let’s go':'Next'}</button>${ti<TUT.length-1?'<button class="small muted" style="width:100%;min-height:40px;margin-top:6px;text-align:center" data-a="tutEnd">Skip tour</button>':''}`;$('#veil').classList.add('open')}
+function login(first){
+  return `<div class="stack">${first?'<div class="logo" style="text-align:center;margin:10px 0 4px">IdeaRadar</div>':`<div class="between">${backBtn}<span></span></div>`}<h1>${loginMode==='up'?'Create your account':'Log in'}</h1>
   <p class="muted small" style="margin:0">With an account you can claim ideas and keep your progress on all your devices.</p>
   <form class="box stack" id="fLogin">
    <label class="stack" style="gap:4px"><span class="lbl">Email</span><input name="email" type="email" autocomplete="email" required style="height:46px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg);color:inherit;font:16px Inter"></label>
@@ -499,7 +517,7 @@ function pro(){
 }
 
 document.addEventListener('click',e=>{
-  if(e.target.id==='veil'){closeSheet();return}
+  if(e.target.id==='veil'){closeSheet();if(!st.tut&&signedIn){st.tut=true;save()}return}
   const pc=e.target.closest('[data-post]');if(pc&&!e.target.closest('button[data-info],a')&&pc.tagName!=='BUTTON'){pix=+pc.dataset.post;go('post');return}
   const b=e.target.closest('button');if(!b)return;const D=b.dataset;
   if(moved&&b.closest('#card')){moved=false;return}
@@ -541,6 +559,10 @@ document.addEventListener('click',e=>{
   if(a==='home'){hist=[];view='discover';render()}
   if(a==='pro')go('pro');
   if(a==='login'){loginMode='in';go('login')}
+  if(a==='next'){wi++;render();scrollTo(0,0)}
+  if(a==='skipIntro'){wi=SLIDES.length;render()}
+  if(a==='tutNext'){if(ti<TUT.length-1){ti++;tutorial()}else{closeSheet();st.tut=true;save()}}
+  if(a==='tutEnd'){closeSheet();st.tut=true;save()}
   if(a==='toggleLogin'){loginMode=loginMode==='up'?'in':'up';render()}
   if(a==='forgot'){const em=$('#fLogin [name=email]').value;if(!em){toast('Type your email first');return}IR_AUTH.reset(em).then(()=>toast('Check your email for a reset link'),x=>toast(x.message||'Could not send'))}
   if(a==='logout'){IR_AUTH.signOut().then(()=>location.reload())}
@@ -554,7 +576,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
 document.addEventListener('input',e=>{if(e.target.id==='q'){st.q=e.target.value;const pos=e.target.selectionStart;render();const q=$('#q');q.focus();try{q.setSelectionRange(pos,pos)}catch(x){}}});
 const DEF={comp:[],how:[],pt:[],buy:[],time:[],earn:{n:'Not checked yet',w:'Google',rev:'—',how:'—'},cust:0,trend:0,m:5,e:5,c:5,cost:0,hrs:5,price:'—',pitch:'',prob:'',sol:'',cat:'Other',on:true};
 function build(){ideas=rawIdeas.slice().sort((a,b)=>(a.order??99)-(b.order??99)).map(r=>{const i={...DEF,...r};i.ev=proofs.filter(p=>p.idea===i.id).sort((a,b)=>String(b.at).localeCompare(String(a.at)));return i})}
-function refresh(){if(!ready)return;render.soft=view==='admin';render()}
+function refresh(){if(!ready||!signedIn)return;render.soft=view==='admin';render()}
 document.addEventListener('submit',async e=>{e.preventDefault();const F=Object.fromEntries(new FormData(e.target));if(!DB&&e.target.id!=='fLogin'){toast('Not connected');return}
   try{
   if(e.target.id==='fLogin'){
@@ -598,10 +620,12 @@ if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWor
   DB=await claude.use('db');
   if(!DB){clearTimeout(T);failed='Could not connect. Check your internet and reload.';render();return}
   USER=await claude.use('user');
+  try{signedIn=USER?await USER.signedIn():false}catch(x){}
+  if(!signedIn){clearTimeout(T);view='welcome';render()}
   if(USER){try{uid=await USER.id()||'me';myEmail=USER.email?await USER.email():''}catch(x){}try{admin=!!(await USER.isOwner()||await USER.canEdit())}catch(x){}}
   claude.use('sample').then(x=>{SAMPLE=x;if(view==='admin')render()});
   if(uid!=='me'){try{const m=await DB.doc('data/users/'+uid+'/state').get();if(m.exists){const d=m.data();st={...st,...d,days:[...new Set([...(d.days||[]),...st.days])]}}}catch(x){}}
-  let got=0;const mark=()=>{if(++got>=2&&!ready){ready=true;clearTimeout(T)}};
+  let got=0;const mark=()=>{if(++got>=2&&!ready){ready=true;clearTimeout(T);if(signedIn&&!st.tut)setTimeout(()=>{ti=0;tutorial()},600)}};
   const rows=s=>s.docs.map(d=>({id:d.id,...d.data()}));
   DB.collection('ideas').onSnapshot(sn=>{rawIdeas=rows(sn);build();mark();refresh()},er=>{clearTimeout(T);failed='Could not read ideas: '+((er&&(er.message||er.code))||'unknown error');render()});
   DB.collection('proof').onSnapshot(sn=>{proofs=rows(sn);build();mark();refresh()},er=>{clearTimeout(T);failed='Could not read posts: '+((er&&(er.message||er.code))||'unknown error');render()});
