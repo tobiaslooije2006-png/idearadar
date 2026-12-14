@@ -161,22 +161,27 @@ async function lemmy() {
   }
   return out;
 }
+// YouTube (free key, 10,000 units a day): 1 search per run (100 units) + comments of the top 3 videos (1 unit each)
+const YT_TOPICS = ["biggest problem with", "why is it so hard to", "I hate", "struggling with", "things nobody tells you about", "mistakes beginners make", "is it worth it", "honest review"];
 async function youtube(env) {
   if (!env.YOUTUBE_API_KEY) return [];
-  const out = [];
-  for (const q of ["meal prep problems", "small business struggles", "student life hacks"]) {
-    const s = await getJSON("https://www.googleapis.com/youtube/v3/search?part=id&type=video&order=relevance&maxResults=2&key=" + env.YOUTUBE_API_KEY + "&q=" + encodeURIComponent(q));
-    for (const v of s.items || []) {
-      const vid = v.id && v.id.videoId;
-      if (!vid) continue;
-      const c = await getJSON("https://www.googleapis.com/youtube/v3/commentThreads?part=snippet&order=relevance&maxResults=20&videoId=" + vid + "&key=" + env.YOUTUBE_API_KEY);
-      for (const t of c.items || []) {
-        const sn = t.snippet.topLevelComment.snippet;
+  const out = [], t = tick();
+  let kws = ["meal prep", "small business", "student life", "budgeting", "dog training", "freelancing", "skincare", "home workout"];
+  try { const ideas = await sbGet(env, "col=eq.ideas&select=data"); const k = ideas.map((r) => r.data).filter((d) => d.auto && d.kw).map((d) => d.kw); if (k.length) kws = k.concat(kws); } catch (e) {}
+  const q = YT_TOPICS[t % YT_TOPICS.length] + " " + kws[Math.floor(t / YT_TOPICS.length) % kws.length];
+  const s = await getJSON("https://www.googleapis.com/youtube/v3/search?part=id&type=video&order=relevance&relevanceLanguage=en&maxResults=3&key=" + env.YOUTUBE_API_KEY + "&q=" + encodeURIComponent(q));
+  for (const v of s.items || []) {
+    const vid = v.id && v.id.videoId;
+    if (!vid) continue;
+    try {
+      const c = await getJSON("https://www.googleapis.com/youtube/v3/commentThreads?part=snippet&order=relevance&maxResults=50&videoId=" + vid + "&key=" + env.YOUTUBE_API_KEY);
+      for (const th of c.items || []) {
+        const sn = th.snippet.topLevelComment.snippet;
         const x = strip(sn.textDisplay);
         if (x.length < 40) continue;
-        out.push(inbox("yt", t.id, { p: "YouTube", k: "comment", u: sn.authorDisplayName || "Anonymous", x: short(x), n: (sn.likeCount || 0) + " likes", url: "https://www.youtube.com/watch?v=" + vid + "&lc=" + t.id, at: sn.publishedAt }));
+        out.push(inbox("yt", th.id, { p: "YouTube", k: "comment", u: "YouTube user", x: short(x), n: (sn.likeCount || 0) + " likes", url: "https://www.youtube.com/watch?v=" + vid + "&lc=" + th.id, at: sn.publishedAt }));
       }
-    }
+    } catch (e) { console.log("yt comments", e.message); }
   }
   return out;
 }
