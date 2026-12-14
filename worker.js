@@ -115,7 +115,7 @@ async function youtube(env) {
   return out;
 }
 async function wall(env) {
-  const rows = await sbGet(env, "col=eq.wall&select=path,data&order=updated_at.desc&limit=100");
+  const rows = (await sbGet(env, "col=eq.claims&select=path,data&order=updated_at.desc&limit=300")).filter((r) => r.path.startsWith("claims/wall~"));
   return rows.filter((r) => r.data && r.data.type === "problem").map((r) => inbox("wall", r.path.split("/").pop(), { p: "IdeaRadar", k: "post", u: "IdeaRadar user", x: short(String(r.data.text || "")), n: "", url: "", at: r.data.at || now() }));
 }
 
