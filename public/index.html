@@ -135,7 +135,7 @@ const toast=t=>{t=T(t);const e=$('#toast');e.textContent=t;e.style.opacity=1;cle
 // ---------- data + signals ----------
 const DEF={comp:[],how:[],pt:[],buy:[],time:[],gaps:[],skills:[],cost:0,hrs:5,price:'',pitch:'',prob:'',sol:'',cat:'Other',on:true};
 function buildData(){
-  ideas=rawIdeas.filter(r=>r.example!==true).map(r=>{const i={...DEF,...r,...((r.tr&&r.tr[st.lang])||{})};
+  ideas=rawIdeas.filter(r=>r.example!==true).map(r=>{const i={...DEF,...r,...((r.tr&&r.tr[st.lang])||{})};i.players={...((r.tr&&r.tr[st.lang]&&r.tr[st.lang].players)||r.players||{}),level:(r.players||{}).level,n:(r.players||{}).n};i.diff=r.diff;
     i.ev=proofs.filter(p=>p.idea===i.id&&p.example!==true).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
     i.n=i.ev.length;i.recent=i.ev.filter(p=>Date.now()-new Date(p.at)<30*864e5).length;
     i.srcs=[...new Set(i.ev.map(p=>p.p))];
@@ -257,7 +257,7 @@ function verdictLine(i){
 function quote(p){
   return `<div class="quote"><div class="between"><span class="src">${dot(p.p)}${esc(p.p)}</span><span class="tiny muted">${ago(p.at)}</span></div>
   <p>“${esc(p.x)}”</p>
-  <div class="between">${p.solved?`<span class="pill ${p.solved==='Not solved'?'bg-g':'bg-m'}" title="Is this still a problem for them?">${p.solved==='Not solved'?'Still unsolved':esc(p.solved)}</span>`:'<span></span>'}${p.url?`<a class="open" href="${esc(p.url)}" target="_blank" rel="noopener">Open ${ico(I.ext,14)}</a>`:''}</div></div>`;
+  <div class="between">${p.solved?`<span class="pill ${p.solved==='Not solved'?'bg-g':'bg-m'}" title="Is this still a problem for them?">${p.solved==='Not solved'?'Still unsolved':esc(p.solved)}</span>`:'<span></span>'}<span class="row" style="gap:14px">${st.lang!=='en'?`<a class="open" href="https://translate.google.com/?sl=auto&tl=${st.lang}&op=translate&text=${encodeURIComponent(p.x||'')}" target="_blank" rel="noopener">Translate ${ico(I.ext,14)}</a>`:''}${p.url?`<a class="open" href="${esc(p.url)}" target="_blank" rel="noopener">Open ${ico(I.ext,14)}</a>`:''}</span></div></div>`;
 }
 
 // ---------- sheets ----------

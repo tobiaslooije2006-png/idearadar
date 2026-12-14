@@ -100,6 +100,7 @@ async function appStore(env) {
   let terms = APP_TERMS;
   try { const ideas = await sbGet(env, "col=eq.ideas&select=data"); terms = [...new Set(ideas.map((r) => r.data.kw).filter(Boolean).concat(APP_TERMS))].slice(0, 6); } catch (e) {}
   for (const t of terms) {
+   try {
     const s = await getJSON("https://itunes.apple.com/search?entity=software&limit=1&country=us&term=" + encodeURIComponent(t));
     const app = (s.results || [])[0];
     if (!app) continue;
@@ -110,13 +111,15 @@ async function appStore(env) {
       const x = strip((e.title && e.title.label ? e.title.label + ". " : "") + (e.content && e.content.label));
       out.push(inbox("apple", e.id && e.id.label, { p: "App Store", k: "review", u: "Review of " + app.trackName, x: short(x), n: stars + " stars", s: stars, url: app.trackViewUrl, at: (e.updated && e.updated.label) || now() }));
     }
+   } catch (e) { console.log("appstore", e.message); }
   }
   return out;
 }
 async function stackExchange() {
   const out = [];
   for (const site of ["softwarerecs", "webapps"]) {
-    const j = await getJSON("https://api.stackexchange.com/2.3/questions?order=desc&sort=creation&pagesize=25&filter=withbody&site=" + site);
+    let j = {};
+    try { j = await getJSON("https://api.stackexchange.com/2.3/questions?order=desc&sort=creation&pagesize=25&filter=withbody&site=" + site); } catch (e) { console.log("se", e.message); }
     for (const q of j.items || []) {
       const x = strip(q.title + ". " + strip(q.body).slice(0, 300));
       out.push(inbox("se", site + q.question_id, { p: "Stack Exchange", k: "post", u: (q.owner && q.owner.display_name) || "Anonymous", x: short(x), n: (q.view_count || 0) + " views", url: q.link, at: new Date(q.creation_date * 1000).toISOString() }));
@@ -239,13 +242,13 @@ Be realistic and conservative. mo = euros per month after 3 months for a beginne
   return 1;
 }
 const LANGS = ["nl", "de", "fr", "es", "pt", "it"];
-const TR_KEYS = ["t", "cat", "prob", "sol", "gap", "gaps", "risk", "how", "skills"];
+const TR_KEYS = ["t", "cat", "prob", "sol", "pitch", "gap", "gaps", "risk", "how", "skills", "price", "buy", "time", "pt", "comp", "earn", "players"];
 async function translate(env) {
   const ideas = (await sbGet(env, "col=eq.ideas&select=path,data")).filter((r) => r.data.auto && r.data.gap && !(r.data.tr && r.data.tr.it));
   if (!ideas.length) return 0;
   const r = ideas[0], d = r.data, src = {};
   for (const k of TR_KEYS) if (d[k] !== undefined && d[k] !== "") src[k] = d[k];
-  const x = parse(await ai(env, `Translate this business idea for young first-time founders into Dutch (nl), German (de), French (fr), Spanish (es), Portuguese (pt) and Italian (it). Simple, natural words. Keep the same JSON keys and structure in every language. Keep brand names as they are.
+  const x = parse(await ai(env, `Translate this business idea for young first-time founders into Dutch (nl), German (de), French (fr), Spanish (es), Portuguese (pt) and Italian (it). Simple, natural words. Keep the same JSON keys, structure and numbers in every language. Translate only text; keep brand and company names as they are.
 ${JSON.stringify(src)}
 Return JSON: {"nl":{...},"de":{...},"fr":{...},"es":{...},"pt":{...},"it":{...}}`));
   const tr = {};
@@ -314,8 +317,17 @@ async function isOwner(req, env) {
   return String((await r.json()).email || "").toLowerCase() === String(env.OWNER_EMAIL).toLowerCase();
 }
 
+// Secrets pasted on a phone often get a space, quote or line break. Clean them before use.
+const KEYS = ["SB_SERVICE_KEY", "GEMINI_API_KEY", "ANTHROPIC_API_KEY", "YOUTUBE_API_KEY", "SOCIAVAULT_API_KEY", "OWNER_EMAIL", "AI_MODEL"];
+function clean(env) {
+  const e = Object.create(env);
+  for (const k of KEYS) if (typeof env[k] === "string") e[k] = env[k].replace(/[^\x21-\x7e]/g, "").replace(/^["'`]+|["'`]+$/g, "").replace(/^(Bearer|x-api-key:?)/i, "");
+  e.ASSETS = env.ASSETS;
+  return e;
+}
 export default {
-  async fetch(req, env) {
+  async fetch(req, env0) {
+    const env = clean(env0);
     const u = new URL(req.url);
     if (u.pathname === "/api/collect") {
       if (req.method !== "POST") return new Response("POST only", { status: 405 });
@@ -325,7 +337,8 @@ export default {
     }
     return env.ASSETS.fetch(req);
   },
-  async scheduled(evt, env, ctx) {
+  async scheduled(evt, env0, ctx) {
+    const env = clean(env0);
     const d = new Date(), h = d.getUTCHours(), m = d.getUTCMinutes();
     // Every 10 minutes: one free source (rotating), then the AI step works through new complaints.
     // TikTok/Instagram/Reddit once a day at 07:00 UTC (costs SociaVault credits).

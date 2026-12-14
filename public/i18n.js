@@ -2,6 +2,14 @@
 // Order: nl, de, fr, es, pt, it
 window.IR_LANGS = [["en", "English"], ["nl", "Nederlands"], ["de", "Deutsch"], ["fr", "Français"], ["es", "Español"], ["pt", "Português"], ["it", "Italiano"]];
 window.IR_DICT = {
+"Translate": ["Vertaal", "Übersetzen", "Traduire", "Traducir", "Traduzir", "Traduci"],
+"Collector": ["Verzamelaar", "Sammler", "Collecteur", "Recolector", "Coletor", "Raccoglitore"],
+"Real complaints": ["Echte klachten", "Echte Beschwerden", "Vraies plaintes", "Quejas reales", "Reclamações reais", "Lamentele reali"],
+"Collected": ["Verzameld", "Gesammelt", "Collectées", "Recogidas", "Coletadas", "Raccolte"],
+"Waiting for AI": ["Wacht op AI", "Wartet auf KI", "En attente de l'IA", "Esperando a la IA", "Aguardando a IA", "In attesa dell'IA"],
+"Collect everything now": ["Alles nu verzamelen", "Jetzt alles sammeln", "Tout collecter maintenant", "Recoger todo ahora", "Coletar tudo agora", "Raccogli tutto ora"],
+"Collect now": ["Nu verzamelen", "Jetzt sammeln", "Collecter", "Recoger ahora", "Coletar agora", "Raccogli ora"],
+"TikTok, Instagram, Reddit, Hacker News, Bluesky, App Store, Stack Exchange and YouTube. Then AI turns them into ideas. Also runs by itself every {0} minutes.": ["TikTok, Instagram, Reddit, Hacker News, Bluesky, App Store, Stack Exchange en YouTube. Daarna maakt AI er ideeën van. Draait ook vanzelf elke {0} minuten.", "TikTok, Instagram, Reddit, Hacker News, Bluesky, App Store, Stack Exchange und YouTube. Dann macht KI Ideen daraus. Läuft auch alle {0} Minuten von selbst.", "TikTok, Instagram, Reddit, Hacker News, Bluesky, App Store, Stack Exchange et YouTube. Puis l'IA en fait des idées. Tourne aussi tout seul toutes les {0} minutes.", "TikTok, Instagram, Reddit, Hacker News, Bluesky, App Store, Stack Exchange y YouTube. Luego la IA las convierte en ideas. También se ejecuta solo cada {0} minutos.", "TikTok, Instagram, Reddit, Hacker News, Bluesky, App Store, Stack Exchange e YouTube. Depois a IA transforma em ideias. Também roda sozinho a cada {0} minutos.", "TikTok, Instagram, Reddit, Hacker News, Bluesky, App Store, Stack Exchange e YouTube. Poi l'IA le trasforma in idee. Gira anche da solo ogni {0} minuti."],
 "Find your business": ["Vind je bedrijf", "Finde dein Business", "Trouve ton business", "Encuentra tu negocio", "Encontre seu negócio", "Trova il tuo business"],
 "{0} ideas from {1} real complaints people posted online.": ["{0} ideeën uit {1} echte klachten die mensen online plaatsten.", "{0} Ideen aus {1} echten Beschwerden, die Menschen online gepostet haben.", "{0} idées tirées de {1} vraies plaintes publiées en ligne.", "{0} ideas de {1} quejas reales que la gente publicó en internet.", "{0} ideias de {1} reclamações reais publicadas online.", "{0} idee da {1} lamentele reali pubblicate online."],
 "Search ideas": ["Zoek ideeën", "Ideen suchen", "Chercher des idées", "Buscar ideas", "Buscar ideias", "Cerca idee"],
