@@ -469,10 +469,49 @@ function wallV(){
    <div class="rowx"><button type="button" class="chip ${wtype==='problem'?'on':''}" data-wt="problem">A problem I have</button><button type="button" class="chip ${wtype==='app'?'on':''}" data-wt="app">Idea for IdeaRadar</button></div>
    <textarea name="text" rows="3" maxlength="500" required placeholder="${wtype==='problem'?'E.g. I can never find a gym buddy with the same schedule':'E.g. I would like to filter ideas by country'}" style="border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--bg);color:inherit;font:16px Inter"></textarea>
    <button class="go" type="submit">Post</button></form>
-  ${rows.length?rows.map(r=>`<div class="box stack" style="gap:8px"><div class="between"><span class="tiny muted">${r.type==='app'?'Idea for IdeaRadar':'Problem'} · ${ago(r.at)}</span>${r.by===uid?`<button class="tiny muted" style="min-height:32px" data-delwall="${esc(r.id)}">Delete</button>`:''}</div><p style="margin:0">${esc(r.text)}</p>
+  ${rows.length?rows.map(r=>`<div class="box stack" style="gap:8px"><div class="between"><span class="tiny muted">${r.type==='app'?'Idea for IdeaRadar':'Problem'} · ${ago(r.at)}</span>${r.by===uid?'<span class="tiny muted">Your post</span>':''}</div><p style="margin:0">${esc(r.text)}</p>
    <button class="chip ${mineV(r.id)?'on':''}" style="align-self:flex-start" data-vote="${esc(r.id)}">${mineV(r.id)?'✓ Me too':'Me too'} · ${cnt(r.id)}</button></div>`).join(''):'<div class="box muted small">No posts yet. Be the first.</div>'}
   </div>`;
 }
+const PHR=['I wish there was an app','someone should make','why is there no app','I would pay for','is there a tool that'];
+const strip=h=>String(h||'').replace(/<[^>]+>/g,' ').replace(/&#x27;/g,"'").replace(/&quot;/g,'"').replace(/&amp;/g,'&').replace(/&gt;/g,'>').replace(/&lt;/g,'<').replace(/\s+/g,' ').trim();
+const cut=t=>t.length>400?t.slice(0,399)+'…':t;
+const inId=(s,id)=>'inbox/'+(s+'-'+id).replace(/[^A-Za-z0-9_-]/g,'_').slice(0,120);
+let inboxRows=[];
+const SRC={
+ hn:async()=>{const o=[];for(const q of PHR){const j=await (await fetch('https://hn.algolia.com/api/v1/search_by_date?tags=comment&hitsPerPage=15&query='+encodeURIComponent(q))).json();for(const h of j.hits||[]){const x=strip(h.comment_text);if(x.length>=40)o.push([inId('hn',h.objectID),{p:'Hacker News',k:'comment',u:h.author||'Anonymous',x:cut(x),n:'',url:'https://news.ycombinator.com/item?id='+h.objectID,at:h.created_at}])}}return o},
+ bsky:async()=>{const o=[];for(const q of PHR){const r=await fetch('https://api.bsky.app/xrpc/app.bsky.feed.searchPosts?sort=latest&limit=25&q='+encodeURIComponent('"'+q+'"'));if(!r.ok)continue;const j=await r.json();for(const p of j.posts||[]){const x=strip(p.record&&p.record.text);if(x.length<30)continue;const k=String(p.uri||'').split('/').pop(),h=p.author&&p.author.handle;o.push([inId('bsky',k),{p:'Bluesky',k:'post',u:'@'+h,x:cut(x),n:(p.likeCount||0)+' likes',url:'https://bsky.app/profile/'+h+'/post/'+k,at:p.indexedAt}])}}return o},
+ se:async()=>{const o=[];for(const site of ['softwarerecs','webapps']){const j=await (await fetch('https://api.stackexchange.com/2.3/questions?order=desc&sort=creation&pagesize=25&filter=withbody&site='+site)).json();for(const q of j.items||[])o.push([inId('se',site+q.question_id),{p:'Stack Exchange',k:'post',u:(q.owner&&q.owner.display_name)||'Anonymous',x:cut(strip(q.title+'. '+strip(q.body).slice(0,300))),n:(q.view_count||0)+' views',url:q.link,at:new Date(q.creation_date*1000).toISOString()}])}return o},
+ wall:async()=>wallRows.filter(r=>r.type==='problem').map(r=>[inId('wall',r.id),{p:'IdeaRadar',k:'post',u:'IdeaRadar user',x:cut(String(r.text||'')),n:'',url:'',at:r.at}])};
+async function collect(keys){let n=0;const have=new Set(inboxRows.map(r=>'inbox/'+r.id));
+  for(const k of keys){try{for(const [p,d] of await SRC[k]()){if(have.has(p))continue;have.add(p);await DB.doc(p).set({...d,src:k,done:false,found:new Date().toISOString()});n++}}catch(x){console.log('collect',k,x)}}
+  return n}
+async function makeIdeas(){
+  if(!SAMPLE)throw new Error('AI is not available');
+  const items=inboxRows.filter(r=>!r.done).slice(0,40);if(!items.length)return {added:0,ideas:0};
+  const list=ideas.map(i=>({id:i.id,t:i.t,prob:i.prob}));
+  const res=await SAMPLE.json(`You help young first-time founders find small business ideas from real complaints.
+Existing ideas: ${JSON.stringify(list)}
+New complaints (index: text):
+${items.map((r,i)=>i+': '+String(r.x).slice(0,280)).join('\n')}
+1. For each complaint that clearly fits an existing idea add {"c":index,"idea":"existing id","intent":"Hot" if they ask for a solution or would pay else "Warm","solved":"Not solved" or "Partly solved","why":"short reason"}.
+2. If 3 or more complaints share a NEW problem a young person could solve cheaply (a product or service, not big software), create a new idea.
+3. Ignore spam, jokes, politics and complaints without a business opportunity.
+Answer ONLY with JSON: {"assign":[...],"new":[{"cs":[indexes],"idea":{"t":"short title","cat":"one word","on":true,"prob":"problem in one sentence","sol":"solution in one sentence starting with You","pitch":"one sentence","price":"price with €","cost":0,"hrs":0,"m":5,"e":5,"c":5,"trend":0,"kw":"2-3 word keyword","how":["4-5 short steps"],"buy":[["item",0]],"time":[["task",0]],"pt":[["partner type","what they do","how to find them"]],"comp":[{"n":"name","w":"platform","pr":"price","r":0,"rv":0,"weak":"weak spot"}],"earn":{"n":"who","w":"platform","rev":"estimate","how":"how estimated"}}}]}`);
+  const pf=(r,idea,a)=>DB.doc('proof/'+idea+'-'+r.id).set({idea,p:r.p,k:r.k,u:r.u,x:r.x,n:r.n||'',s:r.s||0,url:r.url||'',at:r.at||new Date().toISOString(),solved:(a&&a.solved)||'Not solved',why:(a&&a.why)||'Found automatically',intent:(a&&a.intent)||'Warm',example:false,auto:true});
+  const known=new Set(list.map(x=>x.id));let added=0,made=0;
+  for(const a of res.assign||[]){const r=items[a.c];if(r&&known.has(a.idea)){await pf(r,a.idea,a);added++}}
+  for(const nw of res.new||[]){const cs=(nw.cs||[]).filter(i=>items[i]);if(cs.length<3||!nw.idea||!nw.idea.t)continue;
+    const id=String(nw.idea.t).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40)+'-'+Date.now().toString(36);
+    await DB.doc('ideas/'+id).set({...nw.idea,id,cust:cs.length,order:100+made,example:false,auto:true});for(const i of cs){await pf(items[i],id,null);added++}made++}
+  for(const r of items){const {id,...d}=r;await DB.doc('inbox/'+id).set({...d,done:true})}
+  return {added,ideas:made}}
+async function autoRun(force){
+  if(!admin||!DB)return;const last=+(st.lastCollect||0);if(!force&&Date.now()-last<6*36e5)return;
+  st.lastCollect=Date.now();save();
+  try{const n=await collect(['hn','bsky','se','wall']);await new Promise(r=>setTimeout(r,1500));let res={added:0,ideas:0};try{res=await makeIdeas()}catch(x){console.log('ai',x)}
+   if(n||res.added)toast(`Found ${n} new complaints · ${res.added} posts added · ${res.ideas} new ideas`);const o=$('#colOut');if(o)o.textContent=`Last run: ${n} complaints found, ${res.added} posts added, ${res.ideas} new ideas.`}
+  catch(x){const o=$('#colOut');if(o)o.textContent='Error: '+(x.message||x)}}
 let instEvt=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEvt=e});
 function adminV(){
   const io=ideas.map(i=>[i.id,i.t]);
@@ -498,8 +537,8 @@ function adminV(){
   ${SAMPLE?`<form class="box stack" id="fAI"><h2 style="font-size:18px">New idea with AI</h2><p class="muted small" style="margin:0">Paste 3–10 real complaints about one problem. Claude turns them into a full idea.</p>
    <textarea name="txt" rows="6" placeholder="Paste complaints here, one per line" style="border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--bg);color:inherit;font:16px Inter"></textarea>
    <button class="go" type="submit" id="aiBtn">Make idea</button><div id="aiOut"></div></form>`:''}
-  <div class="box stack small"><b>Automatic collector</b><span class="muted">Every hour the app collects complaints from one source: Hacker News, Bluesky, App Store reviews, Stack Exchange, YouTube (with key) and Problems posts. Then AI turns them into proof and new ideas. Run a step now:</span>
-   <div class="rowx">${['Hacker News','Bluesky','App Store','Stack Exchange','YouTube + Problems','AI: make ideas'].map((l,k)=>`<button type="button" class="chip" data-collect="${k}">${l}</button>`).join('')}</div><div id="colOut" class="muted tiny"></div></div>
+  <div class="box stack small"><b>Automatic collector</b><span class="muted">Every time you open the app (at most every 6 hours) it collects new complaints from Hacker News, Bluesky, Stack Exchange and the Problems page, and AI turns them into proof and new ideas. ${inboxRows.length} complaints collected so far, ${inboxRows.filter(r=>!r.done).length} waiting for AI.</span>
+   <button type="button" class="go" data-a="runNow">Run now</button><div id="colOut" class="muted tiny"></div></div>
   <div class="box stack small"><b>Starter ideas</b><span class="muted">Loads the 8 example ideas and their example posts. Existing ones are kept.</span><button class="ghost" type="button" data-a="seed">Load starter ideas</button></div>
   <div class="box stack small"><b>Clean up</b><button class="ghost" type="button" data-a="clearEx">Remove example posts of the selected idea above</button></div>
   </div>`;
@@ -566,7 +605,7 @@ document.addEventListener('click',e=>{
   if(D.info){sheet(D.info,D.id);return}
   if(D.wt){wtype=D.wt;render();return}
   if(D.collect!==undefined){const o=$('#colOut');o.textContent='Running…';IR_AUTH.token().then(t=>fetch('/api/collect?step='+D.collect,{method:'POST',headers:{Authorization:'Bearer '+t}})).then(r=>r.json()).then(j=>{o.textContent=j.error?('Error: '+j.error):(j.step+': '+(j.found!==undefined?j.found+' complaints found':(j.added||0)+' posts added, '+(j.ideas||0)+' new ideas'+(j.note?' ('+j.note+')':'')))}).catch(x=>{o.textContent='Error: '+(x.message||'no answer')});return}
-  if(D.vote){const id=D.vote,mine=votes.find(v=>v.post===id&&v.by===uid);const p='votes/'+id+'__'+uid;(mine?DB.doc(p).delete():DB.doc(p).set({post:id,by:uid,at:new Date().toISOString()})).catch(x=>toast('Could not save: '+(x.message||'')));return}
+  if(D.vote){const id=D.vote;if(votes.some(v=>v.post===id&&v.by===uid)){toast('You already said me too');return}DB.doc('claims/vote~'+id+'~'+uid.slice(0,12)).set({post:id,by:uid,at:new Date().toISOString()}).catch(x=>toast('Could not save: '+(x.message||'')));return}
   if(D.delwall){DB.doc('wall/'+D.delwall).delete().then(()=>toast('Deleted'),x=>toast('Could not delete'));return}
   if(D.svc){svc=D.svc;go('service');return}
   if(D.post!==undefined&&!e.target.closest('a')){pix=+D.post;go('post');return}
@@ -604,6 +643,7 @@ document.addEventListener('click',e=>{
   if(a==='start'){if(st.route!==cur){st.route=cur;st.done=[]}save();hist=[];view='route';render();scrollTo(0,0)}
   if(a==='home'){hist=[];view='discover';render()}
   if(a==='pro')go('pro');
+  if(a==='runNow'){const o=$('#colOut');if(o)o.textContent='Collecting… this takes about a minute.';autoRun(true)}
   if(a==='login'){loginMode='in';go('login')}
   if(a==='next'){wi++;render();scrollTo(0,0)}
   if(a==='skipIntro'){wi=SLIDES.length;render()}
@@ -627,7 +667,7 @@ function refresh(){if(!ready||!signedIn)return;render.soft=view==='admin';render
 document.addEventListener('submit',async e=>{e.preventDefault();const F=Object.fromEntries(new FormData(e.target));if(!DB&&e.target.id!=='fLogin'){toast('Not connected');return}
   try{
   if(e.target.id==='fWall'){const t=(F.text||'').trim();if(t.length<10){toast('Write a bit more');return}
-    await DB.doc('wall/'+uid.slice(0,8)+'-'+Date.now().toString(36)).set({by:uid,text:t.slice(0,500),type:wtype,at:new Date().toISOString()});e.target.reset();toast('Posted ✓');return}
+    await DB.doc('claims/wall~'+uid.slice(0,8)+'-'+Date.now().toString(36)).set({by:uid,text:t.slice(0,500),type:wtype,at:new Date().toISOString()});e.target.reset();toast('Posted ✓');return}
   if(e.target.id==='fLogin'){
     try{if(loginMode==='up'){const on=await IR_AUTH.signUp(F.email,F.password);if(!on){toast('Check your email to confirm your account, then log in');loginMode='in';render();return}}else await IR_AUTH.signIn(F.email,F.password);location.reload()}
     catch(x){toast(x.message||'Could not log in')}return}
@@ -678,9 +718,8 @@ if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWor
   const rows=s=>s.docs.map(d=>({id:d.id,...d.data()}));
   DB.collection('ideas').onSnapshot(sn=>{rawIdeas=rows(sn);build();mark();refresh()},er=>{clearTimeout(T);failed='Could not read ideas: '+((er&&(er.message||er.code))||'unknown error');render()});
   DB.collection('proof').onSnapshot(sn=>{proofs=rows(sn);build();mark();refresh()},er=>{clearTimeout(T);failed='Could not read posts: '+((er&&(er.message||er.code))||'unknown error');render()});
-  if(signedIn){DB.collection('wall').onSnapshot(sn=>{wallRows=sn.docs.map(d=>({id:d.id,...d.data()}));if(view==='wall')refresh()},()=>{});
-   DB.collection('votes').onSnapshot(sn=>{votes=sn.docs.map(d=>d.data());if(view==='wall')refresh()},()=>{})}
-  DB.collection('claims').onSnapshot(sn=>{claims={};sn.docs.forEach(d=>claims[d.id]=d.data());refresh()},()=>{});
+  if(admin){DB.collection('inbox').onSnapshot(sn=>{inboxRows=sn.docs.map(d=>({id:d.id,...d.data()}))},()=>{});setTimeout(()=>autoRun(false),8000)}
+  DB.collection('claims').onSnapshot(sn=>{claims={};wallRows=[];votes=[];sn.docs.forEach(d=>{const x=d.data();if(d.id.startsWith('wall~'))wallRows.push({id:d.id,...x});else if(d.id.startsWith('vote~'))votes.push(x);else claims[d.id]=x});refresh()},()=>{});
 })();
 }
 </script>
