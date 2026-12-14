@@ -158,7 +158,8 @@ const vals = (o) => (Array.isArray(o) ? o : Object.values(o || {}));
 async function social(env) {
   if (!env.SOCIAVAULT_API_KEY) throw new Error("SOCIAVAULT_API_KEY is not set");
   const ideas = await sbGet(env, "col=eq.ideas&select=data");
-  const kws = [...new Set(ideas.map((r) => r.data.kw).filter(Boolean))];
+  const kws = [...new Set(ideas.filter((r) => r.data.auto).map((r) => r.data.kw).filter(Boolean))];
+  if (!kws.length) return [];
   const d = Math.floor(Date.now() / 864e5);
   const pick = [kws[d % kws.length], kws[(d + 1) % kws.length]].filter(Boolean);
   const out = [];
@@ -220,9 +221,26 @@ async function ai(env, prompt) {
 const parse = (t) => { t = String(t).replace(/^```(json)?/i, "").replace(/```\s*$/, "").trim(); return JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1)); };
 const slug = (t) => String(t || "idea").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) + "-" + Date.now().toString(36);
 
+async function enrich(env) {
+  const ideas = (await sbGet(env, "col=eq.ideas&select=path,data")).filter((r) => r.data.auto && !r.data.gap);
+  if (!ideas.length) return 0;
+  const r = ideas[0], d = r.data;
+  const ev = await sbGet(env, "col=eq.proof&data->>idea=eq." + encodeURIComponent(d.id) + "&select=data&limit=25");
+  const prompt = `A young first-time founder with little money looks at this business idea: ${JSON.stringify({ t: d.t, prob: d.prob, sol: d.sol, price: d.price })}
+Real complaints about the problem:
+${ev.map((e) => "- " + String(e.data.x).slice(0, 220)).join("\n")}
+Return JSON with: {"cost":0,"buy":[["item",0]],"hrs":0,"time":[["task",0]],"price":"price text with €","comp":[{"n":"real competitor name","w":"where","pr":"price","weak":"weak spot"}],"players":{"n":0,"level":"Low|Medium|High","note":"how you estimated"},"gap":"the single best opening in one sentence","gaps":["2-4 concrete openings based on the complaints"],"risk":"biggest risk","skills":["2-4 skills"],"diff":"Easy|Medium|Hard","mo":0,"earn":{"n":"who","w":"platform","rev":"estimate","how":"how estimated"},"pt":[["partner type","what they do","how to find them"]],"how":["4-5 short concrete steps"],"kw":"2-3 word keyword"}
+Be realistic and conservative. mo = euros per month after 3 months for a beginner. Name real competitors only.`;
+  const x = parse(await ai(env, prompt));
+  const keep = {};
+  for (const k of ["cost", "buy", "hrs", "time", "price", "comp", "players", "gap", "gaps", "risk", "skills", "diff", "mo", "earn", "pt", "how", "kw"]) if (x[k] !== undefined && x[k] !== "") keep[k] = x[k];
+  if (!keep.gap) keep.gap = "—";
+  await sbPut(env, [{ path: r.path, data: { ...d, ...keep } }], false);
+  return 1;
+}
 async function think(env) {
   const items = await sbGet(env, "col=eq.inbox&data->>done=eq.false&select=path,data&order=updated_at.desc&limit=90");
-  if (!items.length) return { added: 0, ideas: 0, note: "nothing new to process" };
+  if (!items.length) return { added: 0, ideas: 0, enriched: await enrich(env), note: "nothing new to process" };
   const ideas = await sbGet(env, "col=eq.ideas&select=path,data");
   const list = ideas.map((r) => ({ id: r.data.id || r.path.split("/").pop(), t: r.data.t, prob: r.data.prob }));
   const prompt = `You help young first-time founders find small business ideas from real complaints.
@@ -233,7 +251,8 @@ Tasks:
 1. For each complaint that clearly fits an existing idea, add {"c": index, "idea": existing id, "intent": "Hot" if they ask for a solution or would pay, else "Warm", "solved": "Not solved" or "Partly solved", "why": short reason}.
 2. If 3 or more complaints share a NEW problem that a young person could solve cheaply (a product or service, not big software), create a new idea.
 3. Ignore spam, jokes, politics and complaints with no business opportunity.
-Return JSON: {"assign":[...], "new":[{"cs":[indexes], "idea":{"t":"short title","cat":"one word","on":true,"prob":"problem in one sentence","sol":"solution in one sentence starting with You","pitch":"one sentence","price":"price text with €","cost":0,"hrs":0,"m":5,"e":5,"c":5,"trend":0,"kw":"2-3 word keyword","how":["4-5 short steps"],"buy":[["item",0]],"time":[["task",0]],"pt":[["partner type","what they do","how to find them"]],"comp":[{"n":"name","w":"platform","pr":"price","r":0,"rv":0,"weak":"weak spot"}],"earn":{"n":"who","w":"platform","rev":"estimate","how":"how estimated"}}}]}`;
+Return JSON: {"assign":[...], "new":[{"cs":[indexes], "idea":{"t":"short title","cat":"one word","on":true,"prob":"problem in one sentence","sol":"solution in one sentence starting with You","pitch":"one sentence","price":"price text with €","cost":0,"hrs":0,"m":5,"e":5,"c":5,"trend":0,"kw":"2-3 word keyword","how":["4-5 short steps"],"buy":[["item",0]],"time":[["task",0]],"pt":[["partner type","what they do","how to find them"]],"comp":[{"n":"name","w":"platform","pr":"price","r":0,"rv":0,"weak":"weak spot"}],"earn":{"n":"who","w":"platform","rev":"estimate","how":"how estimated"},"players":{"n":0,"level":"Low|Medium|High","note":"one sentence: how you estimated how many already do this"},"gap":"the single best opening: what people ask for that competitors do not give, one sentence","gaps":["2-4 concrete openings"],"risk":"biggest risk in one sentence","skills":["2-4 skills"],"diff":"Easy|Medium|Hard","mo":0}}]}
+Numbers: cost = realistic euros to start, hrs = hours per week, mo = realistic euros per month after 3 months for a beginner (be conservative), players.n = rough number of businesses or sellers already offering this online.`;
   const res = parse(await ai(env, prompt));
   const writes = [];
   const proof = (r, idea, a) => ({ path: "proof/" + idea + "-" + r.path.split("/").pop(), data: { idea, p: r.data.p, k: r.data.k, u: r.data.u, x: r.data.x, n: r.data.n || "", s: r.data.s || 0, url: r.data.url || "", at: r.data.at || now(), solved: (a && a.solved) || "Not solved", why: (a && a.why) || "Found automatically", intent: (a && a.intent) || "Warm", example: false, auto: true } });
@@ -250,7 +269,9 @@ Return JSON: {"assign":[...], "new":[{"cs":[indexes], "idea":{"t":"short title",
   }
   await sbPut(env, writes, false);
   await sbPut(env, items.map((r) => ({ path: r.path, data: { ...r.data, done: true } })), false);
-  return { added: writes.length, ideas: made };
+  let enriched = 0;
+  try { enriched = await enrich(env); } catch (e) { console.log("enrich", e.message); }
+  return { added: writes.length, ideas: made, enriched };
 }
 
 const STEPS = [
