@@ -163,6 +163,39 @@ async function lemmy() {
 }
 // YouTube (free key, 10,000 units a day): 1 search per run (100 units) + comments of the top 3 videos (1 unit each)
 const YT_TOPICS = ["biggest problem with", "why is it so hard to", "I hate", "struggling with", "things nobody tells you about", "mistakes beginners make", "is it worth it", "honest review"];
+// Reddit, free: public JSON of subreddits where people ask for things or vent. Reddit sometimes blocks servers; then this returns nothing.
+const SUBS = ["SomebodyMakeThis", "AppIdeas", "Entrepreneur", "smallbusiness", "mildlyinfuriating", "firstworldproblems", "startups", "BuyItForLife", "Parenting", "college", "personalfinance", "Fitness", "dogs", "cats", "HomeImprovement", "Cooking", "freelance", "sidehustle", "productivity", "ADHD", "GradSchool", "Teachers", "nursing", "AskWomen", "AskMen", "Frugal"];
+async function redditFree() {
+  const out = [];
+  for (const sub of rot(SUBS, 3, tick())) {
+    try {
+      const r = await fetch("https://www.reddit.com/r/" + sub + "/new.json?limit=50&raw_json=1", { headers: { "User-Agent": "web:idearadar:1.0 (by /u/idearadar)" } });
+      if (!r.ok) { console.log("reddit free", sub, r.status); continue; }
+      const j = await r.json();
+      for (const c of (j.data && j.data.children) || []) {
+        const p = c.data || {};
+        const x = strip((p.title || "") + ". " + String(p.selftext || "").slice(0, 400));
+        if (x.length < 40 || p.over_18) continue;
+        out.push(inbox("rdf", p.id, { p: "Reddit", k: "post", u: "Reddit user", x: short(x), n: (p.score || 0) + " upvotes", url: "https://www.reddit.com" + (p.permalink || ""), at: p.created_utc ? new Date(p.created_utc * 1000).toISOString() : now() }));
+      }
+    } catch (e) { console.log("reddit free", e.message); }
+  }
+  return out;
+}
+// GitHub: feature requests in public projects ("it would be great if…"), free without a key (small limit)
+async function githubIssues() {
+  const out = [], t = tick();
+  const qs = ['"it would be great if"', '"would be nice to have"', '"feature request" "please add"', '"is there a way to"'];
+  try {
+    const j = await getJSON("https://api.github.com/search/issues?per_page=50&sort=created&q=" + encodeURIComponent(qs[t % qs.length] + " is:issue"));
+    for (const it of j.items || []) {
+      const x = strip((it.title || "") + ". " + String(it.body || "").slice(0, 300));
+      if (x.length < 40) continue;
+      out.push(inbox("gh", it.id, { p: "GitHub", k: "post", u: "GitHub user", x: short(x), n: (it.comments || 0) + " comments", url: it.html_url, at: it.created_at }));
+    }
+  } catch (e) { console.log("github", e.message); }
+  return out;
+}
 async function youtube(env) {
   if (!env.YOUTUBE_API_KEY) return [];
   const out = [], t = tick();
@@ -380,9 +413,9 @@ Numbers: cost = realistic euros to start, hrs = hours per week, mo = realistic e
 
 const STEPS = [
   ["Hacker News", hackerNews], ["Bluesky", bluesky], ["More for each idea", deepen], ["App Store", appStore], ["Stack Exchange", stackExchange],
-  ["YouTube and user posts", async (env) => (await youtube(env)).concat(await wall(env))], ["AI", null], ["TikTok, Instagram, Reddit, X and YouTube", social], ["Mastodon", mastodon], ["Lemmy", lemmy],
+  ["YouTube and user posts", async (env) => (await youtube(env)).concat(await wall(env))], ["AI", null], ["TikTok, Instagram, Reddit, X and YouTube", social], ["Mastodon", mastodon], ["Lemmy", lemmy], ["Reddit (free)", redditFree], ["GitHub", githubIssues],
 ];
-const FREE = [0, 1, 2, 3, 4, 5, 8, 9];
+const FREE = [0, 1, 2, 3, 4, 5, 8, 9, 10, 11];
 const AI_STEP = 6, SOCIAL_STEP = 7;
 async function runStep(env, n) {
   const [name, fn] = STEPS[n];
@@ -422,7 +455,7 @@ async function getStatus(env) { try { const r = await sbGet(env, "path=eq." + ST
 async function background(env, opts = {}) {
   const st = await getStatus(env), t = tick(), log = [];
   const boost = opts.boost || (st.boostUntil && Date.now() < st.boostUntil);
-  const steps = [FREE[t % FREE.length], FREE[(t + 4) % FREE.length]];
+  const steps = [FREE[t % FREE.length], FREE[(t + 5) % FREE.length]];
   const socialDue = env.SOCIAVAULT_API_KEY && ((opts.social && Date.now() - (st.lastSocial || 0) > 3 * 36e5) || (new Date().getUTCHours() === 7 && Date.now() - (st.lastSocial || 0) > 20 * 36e5));
   if (socialDue) steps.splice(0, steps.length, SOCIAL_STEP); // social uses many requests, so it gets the round alone
   let found = 0;
