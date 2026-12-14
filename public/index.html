@@ -603,8 +603,8 @@ if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWor
   if(uid!=='me'){try{const m=await DB.doc('data/users/'+uid+'/state').get();if(m.exists){const d=m.data();st={...st,...d,days:[...new Set([...(d.days||[]),...st.days])]}}}catch(x){}}
   let got=0;const mark=()=>{if(++got>=2&&!ready){ready=true;clearTimeout(T)}};
   const rows=s=>s.docs.map(d=>({id:d.id,...d.data()}));
-  DB.collection('ideas').onSnapshot(sn=>{rawIdeas=rows(sn);build();mark();refresh()},er=>{failed='Could not read ideas.';render()});
-  DB.collection('proof').onSnapshot(sn=>{proofs=rows(sn);build();mark();refresh()},er=>{failed='Could not read posts.';render()});
+  DB.collection('ideas').onSnapshot(sn=>{rawIdeas=rows(sn);build();mark();refresh()},er=>{clearTimeout(T);failed='Could not read ideas: '+((er&&(er.message||er.code))||'unknown error');render()});
+  DB.collection('proof').onSnapshot(sn=>{proofs=rows(sn);build();mark();refresh()},er=>{clearTimeout(T);failed='Could not read posts: '+((er&&(er.message||er.code))||'unknown error');render()});
   DB.collection('claims').onSnapshot(sn=>{claims={};sn.docs.forEach(d=>claims[d.id]=d.data());refresh()},()=>{});
 })();
 }
