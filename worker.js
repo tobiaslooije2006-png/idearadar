@@ -26,7 +26,7 @@ const short = (t, n = 400) => (t.length > n ? t.slice(0, n - 1) + "…" : t);
 const now = () => new Date().toISOString();
 
 const svKey = (env) => { const v = String(env.SOCIAVAULT_API_KEY || ""); const m = v.match(/sk_[A-Za-z0-9_\-]+/); return m ? m[0] : v.replace(/[^\x21-\x7e]/g, "").replace(/['"]/g, ""); };
-const sbH = (env, extra) => ({ apikey: env.SB_SERVICE_KEY, Authorization: "Bearer " + env.SB_SERVICE_KEY, "Content-Type": "application/json", ...extra });
+const sbH = (env, extra) => ({ apikey: env.SB_SERVICE_KEY, ...(String(env.SB_SERVICE_KEY).startsWith("sb_") ? {} : { Authorization: "Bearer " + env.SB_SERVICE_KEY }), "Content-Type": "application/json", ...extra });
 async function sbGet(env, q) {
   const r = await fetch(SB + "/rest/v1/ir_docs?" + q, { headers: sbH(env) });
   if (!r.ok) throw new Error("db read " + r.status + " " + (await r.text()).slice(0, 200));
@@ -62,7 +62,9 @@ async function hnSearch(q, page, hint) {
 }
 async function hackerNews() {
   const t = tick(), out = [];
-  for (const q of rot(PHRASES, 8, t)) { try { out.push(...(await hnSearch('"' + q + '"', Math.floor(t / 5) % 10))); } catch (e) {} }
+  for (const q of rot(PHRASES, 8, t)) {
+    try { let r = await hnSearch('"' + q + '"', Math.floor(t / 5) % 4); if (!r.length) r = await hnSearch('"' + q + '"', 0); out.push(...r); } catch (e) { console.log("hn", e.message); }
+  }
   return out;
 }
 async function bskySearch(q, sort, hint) {
