@@ -624,7 +624,9 @@ document.addEventListener('click',e=>{
   if(a==='home'){hist=[];view='discover';render()}
   if(a==='pro')go('pro');
   if(a==='runSocial'){const o=$('#colOut');if(o)o.textContent='Getting TikTok, Instagram and Reddit… about a minute.';IR_AUTH.token().then(t=>fetch('/api/collect?step=6',{method:'POST',headers:{Authorization:'Bearer '+t}})).then(r=>r.json()).then(j=>{if(o)o.textContent=j.error?('Error: '+j.error):(j.found+' social comments found. The AI step turns them into proof within an hour, or tap Run now.')}).catch(x=>{if(o)o.textContent='Error: '+(x.message||'no answer')})}
-  if(a==='runAll'){const o=$('#colOut');if(o)o.textContent='Step 1/2: TikTok, Instagram and Reddit… about a minute.';IR_AUTH.token().then(t=>fetch('/api/collect?step=6',{method:'POST',headers:{Authorization:'Bearer '+t}})).then(r=>r.json()).then(j=>j.error?'TikTok/Instagram/Reddit: '+j.error:(j.found||0)+' social comments found.').catch(x=>'TikTok/Instagram/Reddit: '+(x.message||'no answer')).then(msg=>{if(o)o.textContent=msg+' Step 2/2: other sites + AI…';return autoRun(true).then(()=>{if(o)o.textContent=msg+' '+o.textContent})})}
+  if(a==='runAll'){const o=$('#colOut');const say=t=>{if(o)o.textContent=t};const plan=[[7,'TikTok, Instagram and Reddit'],[0,'Hacker News'],[1,'Bluesky'],[2,'More for each idea'],[3,'App Store'],[4,'Stack Exchange'],[5,'YouTube'],[6,'AI'],[6,'AI'],[6,'AI']];
+   (async()=>{const t=await IR_AUTH.token();const log=[];for(const [n,l] of plan){say('Busy: '+l+'… ('+log.length+'/'+plan.length+')');try{const j=await (await fetch('/api/collect?step='+n,{method:'POST',headers:{Authorization:'Bearer '+t}})).json();log.push(l+': '+(j.error?'error ('+j.error.slice(0,80)+')':j.found!=null?j.found+' found':(j.added||0)+' posts, '+(j.ideas||0)+' new ideas'))}catch(x){log.push(l+': no answer')}}
+    say('Done. '+log.join(' · '))})()}
   if(a==='runNow'){const o=$('#colOut');if(o)o.textContent='Collecting… this takes about a minute.';autoRun(true)}
   if(a==='login'){loginMode='in';go('login')}
   if(a==='next'){wi++;render();scrollTo(0,0)}
@@ -644,7 +646,7 @@ document.addEventListener('click',e=>{
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
 document.addEventListener('input',e=>{if(e.target.id==='q'){st.q=e.target.value;const pos=e.target.selectionStart;render();const q=$('#q');q.focus();try{q.setSelectionRange(pos,pos)}catch(x){}}});
 const DEF={comp:[],how:[],pt:[],buy:[],time:[],earn:{n:'Not checked yet',w:'Google',rev:'—',how:'—'},cust:0,trend:0,m:5,e:5,c:5,cost:0,hrs:5,price:'—',pitch:'',prob:'',sol:'',cat:'Other',on:true};
-function buildData(){ideas=rawIdeas.filter(r=>r.example!==true).slice().sort((a,b)=>(a.order??99)-(b.order??99)).map(r=>{const i={...DEF,...r};i.ev=proofs.filter(p=>p.idea===i.id&&p.example!==true).sort((a,b)=>String(b.at).localeCompare(String(a.at)));return i})}
+function buildData(){ideas=rawIdeas.filter(r=>r.example!==true).slice().sort((a,b)=>(a.order??99)-(b.order??99)).map(r=>{const i={...DEF,...r};i.ev=proofs.filter(p=>p.idea===i.id&&p.example!==true).sort((a,b)=>String(b.at).localeCompare(String(a.at)));i.cust=i.ev.length;return i})}
 function refresh(){if(!ready||!signedIn)return;render.soft=view==='admin';render()}
 document.addEventListener('submit',async e=>{e.preventDefault();const F=Object.fromEntries(new FormData(e.target));if(!DB&&e.target.id!=='fLogin'){toast('Not connected');return}
   try{

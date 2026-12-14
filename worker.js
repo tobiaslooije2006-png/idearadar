@@ -10,7 +10,14 @@
 // Privacy: social comments are stored without usernames, only the text and a link to the video or post.
 const SB = "https://rxnqciqwmwynayuthgbk.supabase.co";
 const PUB = "sb_publishable_I-1aGAzKcHkFvj_JJz2yZg_X_XM_1vU";
-const PHRASES = ["I wish there was an app", "someone should make", "why is there no app", "I would pay for", "is there a tool that", "so frustrating that there is no"];
+const PHRASES = ["I wish there was an app", "someone should make", "why is there no app", "I would pay for", "is there a tool that", "so frustrating that there is no",
+  "I wish someone would", "I hate how hard it is to", "why is it so hard to", "does anyone know a service", "I would happily pay", "there has to be a better way to",
+  "I can never find", "biggest pain point", "the worst part about", "I'm so tired of", "no good option for", "I'd pay good money", "nobody sells",
+  "is there a service that", "drives me crazy", "can't find anyone who", "looking for someone to help me", "why doesn't anyone make", "my biggest struggle with",
+  "every app I tried", "too expensive for what it is", "I gave up on", "wish it was easier to", "I need help finding", "struggling to find a", "annoying that you can't",
+  "would love a tool", "what do you use for", "any recommendations for", "tired of paying for"];
+const tick = () => Math.floor(Date.now() / 600000); // one number per 10 minutes
+const rot = (arr, n, k) => { const out = []; for (let i = 0; i < Math.min(n, arr.length); i++) out.push(arr[(k * n + i) % arr.length]); return out; };
 const APP_TERMS = ["budget planner", "meal prep", "plant care", "study planner", "habit tracker", "dog walking", "workout tracker", "subtitles"];
 const UA = { "User-Agent": "IdeaRadar/1.0" };
 
@@ -43,29 +50,48 @@ async function getJSON(url) {
 }
 
 // ---- sources -------------------------------------------------------------
-async function hackerNews() {
+async function hnSearch(q, page, hint) {
   const out = [];
-  for (const q of PHRASES) {
-    const j = await getJSON("https://hn.algolia.com/api/v1/search_by_date?tags=comment&hitsPerPage=15&query=" + encodeURIComponent(q));
-    for (const h of j.hits || []) {
-      const x = strip(h.comment_text);
-      if (x.length < 40) continue;
-      out.push(inbox("hn", h.objectID, { p: "Hacker News", k: "comment", u: h.author || "Anonymous", x: short(x), n: "", url: "https://news.ycombinator.com/item?id=" + h.objectID, at: h.created_at }));
-    }
+  const j = await getJSON("https://hn.algolia.com/api/v1/search?tags=comment&hitsPerPage=50&page=" + page + "&numericFilters=created_at_i>" + (Math.floor(Date.now() / 1000) - 2 * 365 * 86400) + "&query=" + encodeURIComponent(q));
+  for (const h of j.hits || []) {
+    const x = strip(h.comment_text);
+    if (x.length < 40) continue;
+    out.push(inbox("hn", h.objectID, { p: "Hacker News", k: "comment", u: "Hacker News user", x: short(x), n: "", url: "https://news.ycombinator.com/item?id=" + h.objectID, at: h.created_at, hint: hint || "" }));
+  }
+  return out;
+}
+async function hackerNews() {
+  const t = tick(), out = [];
+  for (const q of rot(PHRASES, 8, t)) { try { out.push(...(await hnSearch('"' + q + '"', Math.floor(t / 5) % 10))); } catch (e) {} }
+  return out;
+}
+async function bskySearch(q, sort, hint) {
+  const out = [];
+  const j = await getJSON("https://api.bsky.app/xrpc/app.bsky.feed.searchPosts?lang=en&limit=100&sort=" + sort + "&q=" + encodeURIComponent(q));
+  for (const p of j.posts || []) {
+    const x = strip(p.record && p.record.text);
+    if (x.length < 30) continue;
+    const rkey = String(p.uri || "").split("/").pop();
+    const h = p.author && p.author.handle;
+    out.push(inbox("bsky", rkey, { p: "Bluesky", k: "post", u: "Bluesky user", x: short(x), n: (p.likeCount || 0) + " likes", url: "https://bsky.app/profile/" + h + "/post/" + rkey, at: p.indexedAt, hint: hint || "" }));
   }
   return out;
 }
 async function bluesky() {
-  const out = [];
-  for (const q of PHRASES) {
-    const j = await getJSON("https://api.bsky.app/xrpc/app.bsky.feed.searchPosts?sort=latest&limit=25&q=" + encodeURIComponent('"' + q + '"'));
-    for (const p of j.posts || []) {
-      const x = strip(p.record && p.record.text);
-      if (x.length < 30) continue;
-      const rkey = String(p.uri || "").split("/").pop();
-      const h = p.author && p.author.handle;
-      out.push(inbox("bsky", rkey, { p: "Bluesky", k: "post", u: "@" + h, x: short(x), n: (p.likeCount || 0) + " likes", url: "https://bsky.app/profile/" + h + "/post/" + rkey, at: p.indexedAt }));
-    }
+  const t = tick(), out = [];
+  for (const q of rot(PHRASES, 6, t)) { try { out.push(...(await bskySearch('"' + q + '"', t % 2 ? "top" : "latest"))); } catch (e) {} }
+  return out;
+}
+// For each real idea: search more complaints about exactly that problem, so every idea keeps growing
+async function deepen(env) {
+  const ideas = (await sbGet(env, "col=eq.ideas&select=data")).map((r) => r.data).filter((d) => d.auto && d.kw);
+  if (!ideas.length) return [];
+  const t = tick(), out = [];
+  for (const d of rot(ideas, 4, t)) {
+    const words = ["problem", "frustrating", "wish", "hate", "help"];
+    const w = words[t % words.length];
+    try { out.push(...(await hnSearch(d.kw + " " + w, t % 5, d.id))); } catch (e) {}
+    try { out.push(...(await bskySearch(d.kw + " " + w, "top", d.id))); } catch (e) {}
   }
   return out;
 }
@@ -195,14 +221,14 @@ const parse = (t) => { t = String(t).replace(/^```(json)?/i, "").replace(/```\s*
 const slug = (t) => String(t || "idea").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) + "-" + Date.now().toString(36);
 
 async function think(env) {
-  const items = await sbGet(env, "col=eq.inbox&data->>done=eq.false&select=path,data&order=updated_at.desc&limit=60");
+  const items = await sbGet(env, "col=eq.inbox&data->>done=eq.false&select=path,data&order=updated_at.desc&limit=90");
   if (!items.length) return { added: 0, ideas: 0, note: "nothing new to process" };
   const ideas = await sbGet(env, "col=eq.ideas&select=path,data");
   const list = ideas.map((r) => ({ id: r.data.id || r.path.split("/").pop(), t: r.data.t, prob: r.data.prob }));
   const prompt = `You help young first-time founders find small business ideas from real complaints.
 Existing ideas: ${JSON.stringify(list)}
 New complaints (index: text):
-${items.map((r, i) => i + ": " + String(r.data.x).slice(0, 300)).join("\n")}
+${items.map((r, i) => i + ": " + (r.data.hint ? "[found while searching for idea " + r.data.hint + "] " : "") + String(r.data.x).slice(0, 260)).join("\n")}
 Tasks:
 1. For each complaint that clearly fits an existing idea, add {"c": index, "idea": existing id, "intent": "Hot" if they ask for a solution or would pay, else "Warm", "solved": "Not solved" or "Partly solved", "why": short reason}.
 2. If 3 or more complaints share a NEW problem that a young person could solve cheaply (a product or service, not big software), create a new idea.
@@ -228,9 +254,10 @@ Return JSON: {"assign":[...], "new":[{"cs":[indexes], "idea":{"t":"short title",
 }
 
 const STEPS = [
-  ["Hacker News", hackerNews], ["Bluesky", bluesky], ["App Store", appStore], ["Stack Exchange", stackExchange],
+  ["Hacker News", hackerNews], ["Bluesky", bluesky], ["More for each idea", deepen], ["App Store", appStore], ["Stack Exchange", stackExchange],
   ["YouTube and user posts", async (env) => (await youtube(env)).concat(await wall(env))], ["AI", null], ["TikTok, Instagram and Reddit", social],
 ];
+const AI_STEP = 6, SOCIAL_STEP = 7;
 async function runStep(env, n) {
   const [name, fn] = STEPS[n];
   if (!env.SB_SERVICE_KEY) return { step: name, error: "SB_SERVICE_KEY is not set in Cloudflare" };
@@ -262,8 +289,12 @@ export default {
   },
   async scheduled(evt, env, ctx) {
     const d = new Date(), h = d.getUTCHours(), m = d.getUTCMinutes();
-    // TikTok/Instagram/Reddit once a day at 07:00 UTC (costs credits); the free sources rotate every 10 minutes
-    if (h === 7 && m < 10 && env.SOCIAVAULT_API_KEY) ctx.waitUntil(runStep(env, 6));
-    else ctx.waitUntil(runStep(env, Math.floor((h * 60 + m) / 10) % 6));
+    // Every 10 minutes: one free source (rotating), then the AI step works through new complaints.
+    // TikTok/Instagram/Reddit once a day at 07:00 UTC (costs SociaVault credits).
+    ctx.waitUntil((async () => {
+      if (h === 7 && m < 10 && env.SOCIAVAULT_API_KEY) await runStep(env, SOCIAL_STEP);
+      else await runStep(env, tick() % 6);
+      await runStep(env, AI_STEP);
+    })());
   },
 };
