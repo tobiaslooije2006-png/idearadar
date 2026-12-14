@@ -210,14 +210,14 @@ async function social(env) {
 }
 
 // ---- AI ------------------------------------------------------------------
-async function ai(env, prompt) {
+async function ai(env, prompt, fast) {
   if (env.ANTHROPIC_API_KEY) {
-    const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" }, body: JSON.stringify({ model: env.AI_MODEL || "claude-haiku-5-5", max_tokens: 6000, messages: [{ role: "user", content: prompt + "\n\nAnswer ONLY with valid JSON." }] }) });
+    const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" }, body: JSON.stringify({ model: env.AI_MODEL || "claude-haiku-5-5", max_tokens: 8000, messages: [{ role: "user", content: prompt + "\n\nAnswer ONLY with valid JSON." }] }) });
     if (!r.ok) throw new Error("ai " + r.status + " " + (await r.text()).slice(0, 200));
     return ((await r.json()).content || []).filter((c) => c.type === "text").map((c) => c.text).join("");
   }
   if (env.GEMINI_API_KEY) {
-    const r = await fetch("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", { method: "POST", headers: { Authorization: "Bearer " + env.GEMINI_API_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ model: env.AI_MODEL || "gemini-2.5-flash", response_format: { type: "json_object" }, messages: [{ role: "user", content: prompt }] }) });
+    const r = await fetch("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", { method: "POST", headers: { Authorization: "Bearer " + env.GEMINI_API_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ model: env.AI_MODEL || (fast ? "gemini-2.5-flash-lite" : "gemini-2.5-flash"), response_format: { type: "json_object" }, messages: [{ role: "user", content: prompt }] }) });
     if (!r.ok) throw new Error("ai " + r.status + " " + (await r.text()).slice(0, 200));
     return (await r.json()).choices[0].message.content || "";
   }
@@ -260,7 +260,7 @@ Return JSON: {"nl":{...},"de":{...},"fr":{...},"es":{...},"pt":{...},"it":{...}}
   return 1;
 }
 async function think(env) {
-  const items = await sbGet(env, "col=eq.inbox&data->>done=eq.false&select=path,data&order=updated_at.desc&limit=90");
+  const items = await sbGet(env, "col=eq.inbox&data->>done=eq.false&select=path,data&order=updated_at.desc&limit=150");
   if (!items.length) { const e = await enrich(env); return { added: 0, ideas: 0, enriched: e, translated: e ? 0 : await translate(env), note: "nothing new to process" }; }
   const ideas = await sbGet(env, "col=eq.ideas&select=path,data");
   const list = ideas.map((r) => ({ id: r.data.id || r.path.split("/").pop(), t: r.data.t, prob: r.data.prob }));
@@ -274,7 +274,7 @@ Tasks:
 3. Ignore spam, jokes, politics and complaints with no business opportunity.
 Return JSON: {"assign":[...], "new":[{"cs":[indexes], "idea":{"t":"short title","cat":"one word","on":true,"prob":"problem in one sentence","sol":"solution in one sentence starting with You","pitch":"one sentence","price":"price text with €","cost":0,"hrs":0,"m":5,"e":5,"c":5,"trend":0,"kw":"2-3 word keyword","how":["4-5 short steps"],"buy":[["item",0]],"time":[["task",0]],"pt":[["partner type","what they do","how to find them"]],"comp":[{"n":"name","w":"platform","pr":"price","r":0,"rv":0,"weak":"weak spot"}],"earn":{"n":"who","w":"platform","rev":"estimate","how":"how estimated"},"players":{"n":0,"level":"Low|Medium|High","note":"one sentence: how you estimated how many already do this"},"gap":"the single best opening: what people ask for that competitors do not give, one sentence","gaps":["2-4 concrete openings"],"risk":"biggest risk in one sentence","skills":["2-4 skills"],"diff":"Easy|Medium|Hard","mo":0}}]}
 Numbers: cost = realistic euros to start, hrs = hours per week, mo = realistic euros per month after 3 months for a beginner (be conservative), players.n = rough number of businesses or sellers already offering this online.`;
-  const res = parse(await ai(env, prompt));
+  const res = parse(await ai(env, prompt, true));
   const writes = [];
   const proof = (r, idea, a) => ({ path: "proof/" + idea + "-" + r.path.split("/").pop(), data: { idea, p: r.data.p, k: r.data.k, u: r.data.u, x: r.data.x, n: r.data.n || "", s: r.data.s || 0, url: r.data.url || "", at: r.data.at || now(), solved: (a && a.solved) || "Not solved", why: (a && a.why) || "Found automatically", intent: (a && a.intent) || "Warm", example: false, auto: true } });
   const known = new Set(list.map((x) => x.id));

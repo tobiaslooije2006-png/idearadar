@@ -115,7 +115,7 @@ const I={back:'<path d="M15 18l-6-6 6-6"/>',right:'<path d="M9 6l6 6-6 6"/>',cha
 const SRC={'Hacker News':['#FF6600','Y'],Bluesky:['#1185FE','B'],'Stack Exchange':['#F48024','S'],'App Store':['#0A84FF','A'],YouTube:['#E00','▶'],TikTok:['#222','T'],Instagram:['#C13584','I'],Reddit:['#FF4500','R'],IdeaRadar:['#5B7CFF','I']};
 const dot=p=>{const c=SRC[p]||['#555',String(p||'?')[0]];return `<span class="dot" style="background:${c[0]}">${c[1]}</span>`};
 const ago=t=>{const d=(Date.now()-new Date(t))/864e5;if(!(d>=0))return '';if(d<1){const h=Math.max(1,Math.round(d*24));return h+'h ago'}if(d<31)return Math.round(d)+'d ago';if(d<365)return Math.round(d/30)+' mo ago';return (d/365).toFixed(1).replace('.0','')+' yr ago'};
-const fmt=n=>n>=1000?(n/1000).toFixed(n>=1e4?0:1).replace('.0','')+'K':String(n);
+const fmt=n=>(+n||0).toLocaleString(st&&st.lang==='en'?'en-US':(st&&st.lang)||'en-US');
 const eur=n=>'€'+(+n||0).toLocaleString('en-US');
 
 // ---------- state ----------
@@ -392,10 +392,16 @@ document.addEventListener('submit',async e=>{e.preventDefault();if(e.target.id!=
   try{if(loginMode==='up'){const on=await IR_AUTH.signUp(F.email,F.password);if(!on){toast('Check your email to confirm, then log in');loginMode='in';render();return}}else await IR_AUTH.signIn(F.email,F.password);location.reload()}
   catch(x){toast(x.message||'Could not log in')}});
 async function runAll(b){
-  b.disabled=true;const plan=[[7,'TikTok, Instagram, Reddit'],[0,'Hacker News'],[1,'Bluesky'],[2,'More for each idea'],[3,'App Store'],[4,'Stack Exchange'],[5,'YouTube'],[6,'AI'],[6,'AI'],[6,'AI']];
+  b.disabled=true;const plan=[[7,'TikTok, Instagram, Reddit'],[0,'Hacker News'],[1,'Bluesky'],[2,'More for each idea'],[3,'App Store'],[4,'Stack Exchange'],[5,'YouTube']];
   const say=t=>{colLog=t;const o=$('#colOut');if(o)o.textContent=t};const log=[];
-  try{const tk=await IR_AUTH.token();for(const [n,l] of plan){say('Busy: '+l+'… ('+(log.length+1)+'/'+plan.length+')');
-    try{const j=await (await fetch('/api/collect?step='+n,{method:'POST',headers:{Authorization:'Bearer '+tk}})).json();log.push(l+': '+(j.error?'error ('+String(j.error).slice(0,80)+')':j.found!=null?j.found+' found':(j.added||0)+' posts, '+(j.ideas||0)+' new ideas'+(j.enriched?', 1 idea checked':'')))}catch(x){log.push(l+': no answer')}}
+  try{const tk=await IR_AUTH.token();const call=async n=>(await fetch('/api/collect?step='+n,{method:'POST',headers:{Authorization:'Bearer '+tk}})).json();
+    for(const [n,l] of plan){say('Busy: '+l+'…');try{const j=await call(n);log.push(l+': '+(j.error?'error ('+String(j.error).slice(0,80)+')':fmt(j.found||0)+' found'))}catch(x){log.push(l+': no answer')}}
+    let added=0,made=0,rounds=0,err='';
+    while(rounds<25){rounds++;const left=inboxRows.filter(r=>!r.done).length;say('AI is reading complaints… round '+rounds+' · '+fmt(left)+' left');
+      let j;try{j=await call(6)}catch(x){err='no answer';break}
+      if(j.error){err=String(j.error).slice(0,120);break}
+      added+=j.added||0;made+=j.ideas||0;if(j.note==='nothing new to process')break;await new Promise(r=>setTimeout(r,1500))}
+    log.push('AI: '+fmt(added)+' complaints linked, '+fmt(made)+' new ideas'+(err?' · stopped: '+err:''));
     say('Done. '+log.join(' · '))}catch(x){say('Error: '+(x.message||x))}
   b.disabled=false}
 let instEvt=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEvt=e});
