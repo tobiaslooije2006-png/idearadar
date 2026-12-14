@@ -18,7 +18,14 @@
     if (error) throw error;
     return data || [];
   }
-  async function refresh(col) {
+  // Many changes can arrive at once (the collector writes hundreds of rows). Reload each list at most once every 5 seconds.
+  const timers = {}, lastRun = {};
+  function refresh(col) {
+    if (!subs[col] || !subs[col].length || timers[col]) return;
+    const wait = Math.max(1500, 5000 - (Date.now() - (lastRun[col] || 0)));
+    timers[col] = setTimeout(() => { timers[col] = null; lastRun[col] = Date.now(); load(col); }, wait);
+  }
+  async function load(col) {
     const list = subs[col]; if (!list || !list.length) return;
     try { const rows = await fetchCol(col); list.forEach(([cb]) => cb(snapOf(rows))); }
     catch (e) { list.forEach(([, err]) => err && err(e)); }
@@ -30,15 +37,21 @@
       const col = (p.new && p.new.col) || (p.old && p.old.col);
       if (col) refresh(col); else Object.keys(subs).forEach(refresh);
     }).subscribe();
-    setInterval(() => Object.keys(subs).forEach(refresh), 60000); // fallback if realtime is off
+    setInterval(() => Object.keys(subs).forEach(refresh), 120000); // fallback if realtime is off
   }
 
   const db = {
+    async count(col, notDone) {
+      let q = sb.from('ir_docs').select('path', { count: 'exact', head: true }).eq('col', col);
+      if (notDone) q = q.eq('data->>done', 'false');
+      const { count, error } = await q; if (error) throw error; return count || 0;
+    },
     collection(col) {
       return {
         onSnapshot(cb, err) {
           (subs[col] = subs[col] || []).push([cb, err]);
           fetchCol(col).then((rows) => cb(snapOf(rows)), (e) => err && err(e));
+          lastRun[col] = Date.now();
           listen();
           return () => { subs[col] = subs[col].filter((x) => x[0] !== cb); };
         },

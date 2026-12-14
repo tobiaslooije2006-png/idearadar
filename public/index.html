@@ -122,7 +122,7 @@ const eur=n=>'€'+(+n||0).toLocaleString('en-US');
 let st;try{st=JSON.parse(localStorage.getItem('ir5')||'null')}catch(x){}
 st=st||{saved:[],plans:{},tut:false,on:[]};st.plans=st.plans||{};st.saved=st.saved||[];st.on=st.on||[];
 let view='discover',cur=null,hist=[],q='',ready=false,failed='',signedIn=false,admin=false,uid='me',myEmail='',DB=null,USER=null;
-let rawIdeas=[],proofs=[],ideas=[],claims={},inboxRows=[],loginMode='up',wi=0,colLog='';
+let inboxTotal=0,inboxLeft=0,countNow=()=>{};let rawIdeas=[],proofs=[],ideas=[],claims={},inboxRows=[],loginMode='up',wi=0,colLog='';
 const save=()=>{try{localStorage.setItem('ir5',JSON.stringify(st))}catch(x){}if(DB&&uid!=='me')DB.doc('data/users/'+uid+'/state').set({saved:st.saved,plans:st.plans,tut:st.tut,lang:st.lang}).catch(()=>{})};
 const LANGS=window.IR_LANGS||[['en','English']],LI=Object.fromEntries(LANGS.map(([k],n)=>[k,n-1]));
 if(!st.lang){const n=(navigator.language||'en').slice(0,2).toLowerCase();st.lang=LI[n]!==undefined?n:'en'}
@@ -134,8 +134,10 @@ const toast=t=>{t=T(t);const e=$('#toast');e.textContent=t;e.style.opacity=1;cle
 
 // ---------- data + signals ----------
 const DEF={comp:[],how:[],pt:[],buy:[],time:[],gaps:[],skills:[],cost:0,hrs:5,price:'',pitch:'',prob:'',sol:'',cat:'Other',on:true};
-function buildData(){
-  ideas=rawIdeas.filter(r=>r.example!==true).map(r=>{const i={...DEF,...r,...((r.tr&&r.tr[st.lang])||{})};i.players={...((r.tr&&r.tr[st.lang]&&r.tr[st.lang].players)||r.players||{}),level:(r.players||{}).level,n:(r.players||{}).n};i.diff=r.diff;
+const arr=v=>Array.isArray(v)?v:(v?[v]:[]);
+function buildData(){try{buildData2()}catch(e){console.error('buildData',e)}}
+function buildData2(){
+  ideas=rawIdeas.filter(r=>r.example!==true).map(r=>{const i={...DEF,...r,...((r.tr&&r.tr[st.lang])||{})};['comp','how','pt','buy','time','gaps','skills'].forEach(k=>i[k]=arr(i[k]));i.pt=i.pt.map(x=>Array.isArray(x)?x:[x&&(x.type||x.n||x.name)||String(x),x&&(x.what||x.desc)||'',x&&(x.how||x.find)||'']);i.buy=i.buy.map(x=>Array.isArray(x)?x:[x&&(x.item||x.n)||String(x),+(x&&(x.cost||x.price))||0]);i.time=i.time.map(x=>Array.isArray(x)?x:[x&&(x.task||x.n)||String(x),+(x&&(x.hours||x.h))||0]);i.comp=i.comp.filter(c=>c&&typeof c==='object');i.cost=+i.cost||0;i.hrs=+i.hrs||0;i.players={...((r.tr&&r.tr[st.lang]&&r.tr[st.lang].players)||r.players||{}),level:(r.players||{}).level,n:(r.players||{}).n};i.diff=r.diff;
     i.ev=proofs.filter(p=>p.idea===i.id&&p.example!==true).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
     i.n=i.ev.length;i.recent=i.ev.filter(p=>Date.now()-new Date(p.at)<30*864e5).length;
     i.srcs=[...new Set(i.ev.map(p=>p.p))];
@@ -321,9 +323,9 @@ function me(){
   <p class="tiny muted" style="text-align:center">IdeaRadar · ideas come from real public posts. Names are not stored.</p></div>`;
 }
 function adminV(){
-  const waiting=inboxRows.filter(r=>!r.done).length;
+  const waiting=inboxLeft;
   return `<div class="stack"><div class="between">${backBtn}<span class="pill bg-p">Admin</span></div><h1>Collector</h1>
-  <div class="tiles"><div class="tile" style="min-height:0"><span class="label">Ideas</span><span class="num">${ideas.length}</span></div><div class="tile" style="min-height:0"><span class="label">Real complaints</span><span class="num">${fmt(proofs.filter(p=>!p.example).length)}</span></div><div class="tile" style="min-height:0"><span class="label">Collected</span><span class="num">${fmt(inboxRows.length)}</span></div><div class="tile" style="min-height:0"><span class="label">Waiting for AI</span><span class="num">${fmt(waiting)}</span></div></div>
+  <div class="tiles"><div class="tile" style="min-height:0"><span class="label">Ideas</span><span class="num">${ideas.length}</span></div><div class="tile" style="min-height:0"><span class="label">Real complaints</span><span class="num">${fmt(proofs.filter(p=>!p.example).length)}</span></div><div class="tile" style="min-height:0"><span class="label">Collected</span><span class="num">${fmt(inboxTotal)}</span></div><div class="tile" style="min-height:0"><span class="label">Waiting for AI</span><span class="num">${fmt(waiting)}</span></div></div>
   <div class="card stack"><b>Collect everything now</b><p class="small muted">TikTok, Instagram, Reddit, Hacker News, Bluesky, App Store, Stack Exchange and YouTube. Then AI turns them into ideas. Also runs by itself every 10 minutes.</p>
   <button class="btn" data-a="runAll" ${running?'disabled':''}>${running?'<span class="spin" style="width:20px;height:20px;border-width:3px;margin:0"></span> Busy…':ico(I.bolt,18)+' Collect now'}</button><p id="colOut" class="small muted">${esc(colLog)}</p></div></div>`;
 }
@@ -408,7 +410,7 @@ async function runAll(b){
   try{const tk=await IR_AUTH.token();const call=async n=>(await fetch('/api/collect?step='+n,{method:'POST',headers:{Authorization:'Bearer '+tk}})).json();
     for(const [n,l] of plan){say('Busy: '+l+'…');try{const j=await call(n);log.push(l+': '+(j.error?'error ('+String(j.error).slice(0,80)+')':fmt(j.found||0)+' found'))}catch(x){log.push(l+': no answer')}}
     let added=0,made=0,rounds=0,err='';
-    while(rounds<25){rounds++;const left=inboxRows.filter(r=>!r.done).length;say('AI is reading complaints… round '+rounds+' · '+fmt(left)+' left');
+    while(rounds<25){rounds++;await countNow();say('AI is reading complaints… round '+rounds+' · '+fmt(inboxLeft)+' left');
       let j;try{j=await call(6)}catch(x){err='no answer';break}
       if(j.error){err=String(j.error).slice(0,120);break}
       added+=j.added||0;made+=j.ideas||0;if(j.note==='nothing new to process')break;await new Promise(r=>setTimeout(r,1500))}
@@ -436,7 +438,7 @@ if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWor
   DB.collection('proof').onSnapshot(sn=>{proofs=rows(sn);buildData();mark();refresh()},er=>{failed='Could not read posts: '+((er&&er.message)||'error');render()});
   DB.collection('claims').onSnapshot(sn=>{claims={};sn.docs.forEach(d=>{if(!d.id.includes('~')){const x=d.data();if(!x.until||new Date(x.until)>new Date())claims[d.id]=x}});refresh()},()=>{});
   if(admin){claude.use('sample').then(x=>{SAMPLE=x;setTimeout(autoTranslate,3000)}).catch(()=>{})}
-  if(admin)DB.collection('inbox').onSnapshot(sn=>{inboxRows=sn.docs.map(d=>({id:d.id,...d.data()}));if(view==='admin')refresh()},()=>{});
+  if(admin){const cnt=async()=>{try{inboxTotal=await DB.count('inbox');inboxLeft=await DB.count('inbox',true);if(view==='admin'&&!running)refresh()}catch(x){}};cnt();setInterval(cnt,30000);countNow=cnt}
 })();
 }
 </script>
