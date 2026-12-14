@@ -2,6 +2,7 @@
 // Order: nl, de, fr, es, pt, it
 window.IR_LANGS = [["en", "English"], ["nl", "Nederlands"], ["de", "Deutsch"], ["fr", "Français"], ["es", "Español"], ["pt", "Português"], ["it", "Italiano"]];
 window.IR_DICT = {
+"Physical products": ["Echte producten", "Echte Produkte", "Produits physiques", "Productos físicos", "Produtos físicos", "Prodotti fisici"],
 "Still available": ["Nog vrij", "Noch frei", "Encore disponible", "Aún disponible", "Ainda disponível", "Ancora disponibile"],
 "+{0} new complaints this week": ["+{0} nieuwe klachten deze week", "+{0} neue Beschwerden diese Woche", "+{0} nouvelles plaintes cette semaine", "+{0} quejas nuevas esta semana", "+{0} novas reclamações esta semana", "+{0} nuove lamentele questa settimana"],
 "Only one person can claim an idea. Whoever claims first gets it for {0} days.": ["Maar één persoon kan een idee claimen. Wie het eerst claimt, krijgt het {0} dagen.", "Nur eine Person kann eine Idee reservieren. Wer zuerst kommt, bekommt sie {0} Tage.", "Une seule personne peut réserver une idée. Le premier l'obtient pour {0} jours.", "Solo una persona puede reservar una idea. Quien llegue primero la tiene {0} días.", "Só uma pessoa pode reservar uma ideia. Quem chegar primeiro fica com ela por {0} dias.", "Solo una persona può riservare un'idea. Chi arriva prima la ottiene per {0} giorni."],

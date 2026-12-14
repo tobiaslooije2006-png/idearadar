@@ -190,7 +190,7 @@ function chrome(){
 }
 
 // ---------- discover ----------
-const FILTERS=[['cheap','Under €100',i=>i.cost<=100],['online','Online',i=>i.on!==false],['low','Low competition',i=>i.lvl==='Low'],['big','100+ complaints',i=>i.n>=100],['saved','Saved',i=>st.saved.includes(i.id)]];
+const FILTERS=[['product','Physical products',i=>i.type==='Product'],['cheap','Under €100',i=>i.cost<=100],['online','Online',i=>i.on!==false],['low','Low competition',i=>i.lvl==='Low'],['big','100+ complaints',i=>i.n>=100],['saved','Saved',i=>st.saved.includes(i.id)]];
 function discover(){
   let l=ideas.slice();
   for(const [k,,f] of FILTERS)if(st.on.includes(k))l=l.filter(f);
