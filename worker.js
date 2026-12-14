@@ -481,29 +481,31 @@ async function ideaImage(req, env, ctx, id, v) {
   const cache = caches.default, key = new Request("https://img.idearadar/" + encodeURIComponent(id) + "/" + v + "/a");
   const hit = await cache.match(key);
   if (hit) return hit;
-  if (!env.GEMINI_API_KEY || !/^[a-z0-9-]{3,80}$/.test(id)) return new Response("no", { status: 404 });
+  if (!env.GEMINI_API_KEY) return new Response("GEMINI_API_KEY missing", { status: 404 });
+  if (!/^[a-z0-9-]{3,80}$/.test(id)) return new Response("bad id", { status: 404 });
   const rows = await sbGet(env, "path=eq.ideas/" + id + "&select=data");
   const d = rows[0] && rows[0].data;
-  if (!d || !d.auto) return new Response("no", { status: 404 });
+  if (!d) return new Response("idea not found", { status: 404 });
   const what = (d.make && d.make.what) || d.sol || d.t;
   const prompt = d.type === "Product"
     ? (v === 1 ? `Realistic product photo of a new product: ${d.t}. ${what}. Studio lighting, plain light background, the product clearly visible, no text, no logos, no people's faces.` : `Realistic photo of a young person using this product in daily life: ${d.t}. ${what}. Natural light, no text, no logos.`)
     : (v === 1 ? `Simple, clear illustration that explains this small business: ${d.t}. ${what}. Friendly flat style, no text.` : `Realistic photo of a young entrepreneur doing this work for a customer: ${d.t}. ${what}. Natural light, no text, no logos.`);
+  const errs = [];
   for (const model of ["gemini-3.1-flash-image", "gemini-3.1-flash-lite-image", "gemini-2.5-flash-image"]) {
     try {
       const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent?key=" + env.GEMINI_API_KEY, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseModalities: ["IMAGE"] } }) });
-      if (!r.ok) { console.log("img", model, r.status); continue; }
+      if (!r.ok) { errs.push(model + " " + r.status + " " + (await r.text()).slice(0, 160)); continue; }
       const j = await r.json();
       const part = ((((j.candidates || [])[0] || {}).content || {}).parts || []).find((p) => p.inlineData || p.inline_data);
       const inl = part && (part.inlineData || part.inline_data);
-      if (!inl) continue;
+      if (!inl) { errs.push(model + " no image in answer"); continue; }
       const bin = Uint8Array.fromBase64 ? Uint8Array.fromBase64(inl.data) : Uint8Array.from(atob(inl.data), (c) => c.charCodeAt(0));
       const res = new Response(bin, { headers: { "content-type": inl.mimeType || inl.mime_type || "image/png", "cache-control": "public, max-age=2592000" } });
       ctx.waitUntil(cache.put(key, res.clone()));
       return res;
-    } catch (e) { console.log("img", model, e.message); }
+    } catch (e) { errs.push(model + " " + e.message); }
   }
-  return new Response("no image", { status: 404 });
+  return new Response(errs.join(" | ") || "no image", { status: 404 });
 }
 
 export default {
