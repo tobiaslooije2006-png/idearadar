@@ -270,7 +270,7 @@ New complaints (index: text):
 ${items.map((r, i) => i + ": " + (r.data.hint ? "[found while searching for idea " + r.data.hint + "] " : "") + String(r.data.x).slice(0, 260)).join("\n")}
 Tasks:
 1. For each complaint that clearly fits an existing idea, add {"c": index, "idea": existing id, "intent": "Hot" if they ask for a solution or would pay, else "Warm", "solved": "Not solved" or "Partly solved", "why": short reason}.
-2. If 3 or more complaints share a NEW problem that a young person could solve cheaply (a product or service, not big software), create a new idea.
+2. If 2 or more complaints share a NEW problem that a young person could solve cheaply (a product or service, not big software), create a new idea. Create as many new ideas as the complaints support (up to 8 per batch). Prefer specific, concrete ideas over vague ones.
 3. Ignore spam, jokes, politics and complaints with no business opportunity.
 Return JSON: {"assign":[...], "new":[{"cs":[indexes], "idea":{"t":"short title","cat":"one word","on":true,"prob":"problem in one sentence","sol":"solution in one sentence starting with You","pitch":"one sentence","price":"price text with €","cost":0,"hrs":0,"m":5,"e":5,"c":5,"trend":0,"kw":"2-3 word keyword","how":["4-5 short steps"],"buy":[["item",0]],"time":[["task",0]],"pt":[["partner type","what they do","how to find them"]],"comp":[{"n":"name","w":"platform","pr":"price","r":0,"rv":0,"weak":"weak spot"}],"earn":{"n":"who","w":"platform","rev":"estimate","how":"how estimated"},"players":{"n":0,"level":"Low|Medium|High","note":"one sentence: how you estimated how many already do this"},"gap":"the single best opening: what people ask for that competitors do not give, one sentence","gaps":["2-4 concrete openings"],"risk":"biggest risk in one sentence","skills":["2-4 skills"],"diff":"Easy|Medium|Hard","mo":0}}]}
 Numbers: cost = realistic euros to start, hrs = hours per week, mo = realistic euros per month after 3 months for a beginner (be conservative), players.n = rough number of businesses or sellers already offering this online.`;
@@ -282,7 +282,7 @@ Numbers: cost = realistic euros to start, hrs = hours per week, mo = realistic e
   let made = 0;
   for (const n of res.new || []) {
     const cs = (n.cs || []).filter((i) => items[i]);
-    if (cs.length < 3 || !n.idea || !n.idea.t) continue;
+    if (cs.length < 2 || !n.idea || !n.idea.t) continue;
     const id = slug(n.idea.t);
     writes.push({ path: "ideas/" + id, data: { ...n.idea, id, cust: cs.length, order: 100 + made, example: false, auto: true, created: now() } });
     cs.forEach((i) => writes.push(proof(items[i], id, null)));
