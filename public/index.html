@@ -139,7 +139,7 @@ function buildData(){try{buildData2()}catch(e){console.error('buildData',e)}}
 function buildData2(){
   ideas=rawIdeas.filter(r=>r.example!==true).map(r=>{const i={...DEF,...r,...((r.tr&&r.tr[st.lang])||{})};['comp','how','pt','buy','time','gaps','skills'].forEach(k=>i[k]=arr(i[k]));i.pt=i.pt.map(x=>Array.isArray(x)?x:[x&&(x.type||x.n||x.name)||String(x),x&&(x.what||x.desc)||'',x&&(x.how||x.find)||'']);i.buy=i.buy.map(x=>Array.isArray(x)?x:[x&&(x.item||x.n)||String(x),+(x&&(x.cost||x.price))||0]);i.time=i.time.map(x=>Array.isArray(x)?x:[x&&(x.task||x.n)||String(x),+(x&&(x.hours||x.h))||0]);i.comp=i.comp.filter(c=>c&&typeof c==='object');i.cost=+i.cost||0;i.hrs=+i.hrs||0;i.players={...((r.tr&&r.tr[st.lang]&&r.tr[st.lang].players)||r.players||{}),level:(r.players||{}).level,n:(r.players||{}).n};i.diff=r.diff;
     i.ev=proofs.filter(p=>p.idea===i.id&&p.example!==true).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
-    i.n=i.ev.length;i.recent=i.ev.filter(p=>Date.now()-new Date(p.at)<30*864e5).length;
+    i.n=i.ev.length;i.week=i.ev.filter(p=>Date.now()-new Date(p.at)<7*864e5).length;i.recent=i.ev.filter(p=>Date.now()-new Date(p.at)<30*864e5).length;
     i.srcs=[...new Set(i.ev.map(p=>p.p))];
     i.hot=i.ev.filter(p=>p.intent==='Hot').length;
     i.unsolved=i.ev.filter(p=>p.solved==='Not solved').length;
@@ -237,7 +237,7 @@ function idea(){
   return `<div class="stack">
   <div class="between">${backBtn}<button class="back" data-a="save" aria-label="${sv?'Remove from saved':'Save idea'}">${ico(I.bm,20,sv?'#5B7CFF':'currentColor')}</button></div>
   <div class="hero stack" style="gap:10px"><span class="label"><span data-raw>${esc(i.cat)}</span> · <span>${i.on===false?'Local':'Online'}</span></span><h1>${esc(i.t)}</h1>
-   ${c?`<span class="pill ${mineC?'bg-g':'bg-b'}" style="align-self:flex-start">${ico(I.lock,14)} ${mineC?'Claimed by you':'Claimed by someone else'}</span>`:''}
+   ${c?`<span class="pill ${mineC?'bg-g':'bg-b'}" style="align-self:flex-start">${ico(I.lock,14)} ${mineC?'Claimed by you':'Claimed by someone else'}</span>`:`<div class="row wrap" style="gap:6px"><span class="pill bg-g">${ico(I.lock,14)} Still available</span>${i.week?`<span class="pill bg-m">${ico(I.fire,14)} +${fmt(i.week)} new complaints this week</span>`:''}</div><span class="tiny muted">Only one person can claim an idea. Whoever claims first gets it for 30 days.</span>`}
   </div>
   <div class="ps"><div><div class="label" style="color:var(--bad)">The problem</div><p style="margin-top:4px">${esc(i.prob)}</p></div><div><div class="label" style="color:var(--good)">Your solution</div><p style="margin-top:4px">${esc(i.sol)}</p></div></div>
   <button class="verdict card" data-sheet="score" id="tVerdict" style="width:100%;text-align:left">
