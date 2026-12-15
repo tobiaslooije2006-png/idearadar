@@ -609,6 +609,10 @@ export default {
   async fetch(req, env0, ctx) {
     const env = clean(env0);
     const u = new URL(req.url);
+    if (u.pathname === "/api/status") {
+      const st = await getStatus(env);
+      return J({ lastRun: st.lastRun ? new Date(st.lastRun).toISOString() : null, left: st.left, total: st.total, lastFound: st.lastFound, lastAdded: st.lastAdded, aiErr: st.aiErr || "", log: st.log || [] });
+    }
     if (u.pathname.startsWith("/site/")) {
       const id = decodeURIComponent(u.pathname.slice(6)).replace(/[^a-z0-9-]/g, "");
       const r = await sbGet(env, "path=eq.made/" + id + "-site&select=data");
