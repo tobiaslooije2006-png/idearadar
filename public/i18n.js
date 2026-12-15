@@ -2,6 +2,19 @@
 // Order: nl, de, fr, es, pt, it
 window.IR_LANGS = [["en", "English"], ["nl", "Nederlands"], ["de", "Deutsch"], ["fr", "Français"], ["es", "Español"], ["pt", "Português"], ["it", "Italiano"]];
 window.IR_DICT = {
+"Product photo": ["Productfoto", "Produktfoto", "Photo produit", "Foto del producto", "Foto do produto", "Foto prodotto"],
+"In use": ["In gebruik", "Im Einsatz", "En utilisation", "En uso", "Em uso", "In uso"],
+"Sketch": ["Schets", "Skizze", "Croquis", "Boceto", "Esboço", "Schizzo"],
+"How it works": ["Zo werkt het", "So funktioniert's", "Comment ça marche", "Cómo funciona", "Como funciona", "Come funziona"],
+"The idea": ["Het idee", "Die Idee", "L'idée", "La idea", "A ideia", "L'idea"],
+"At work": ["Aan het werk", "Bei der Arbeit", "Au travail", "Trabajando", "Trabalhando", "Al lavoro"],
+"AI pictures: how it could look. Not a real product photo.": ["AI-plaatjes: zo zou het eruit kunnen zien. Geen echte productfoto.", "KI-Bilder: So könnte es aussehen. Kein echtes Produktfoto.", "Images IA : à quoi ça pourrait ressembler. Pas une vraie photo.", "Imágenes IA: así podría verse. No es una foto real.", "Imagens IA: como poderia ser. Não é uma foto real.", "Immagini IA: come potrebbe essere. Non è una foto reale."],
+"50 people to message": ["50 mensen om te benaderen", "50 Leute zum Anschreiben", "50 personnes à contacter", "50 personas a contactar", "50 pessoas para contatar", "50 persone da contattare"],
+"Real people with this problem, each with a personal message · ~{0} min": ["Echte mensen met dit probleem, elk met een persoonlijk bericht · ~{0} min", "Echte Menschen mit diesem Problem, je mit persönlicher Nachricht · ~{0} Min.", "De vraies personnes avec ce problème, chacune avec un message perso · ~{0} min", "Personas reales con este problema, cada una con un mensaje personal · ~{0} min", "Pessoas reais com esse problema, cada uma com mensagem pessoal · ~{0} min", "Persone reali con questo problema, ognuna con un messaggio personale · ~{0} min"],
+"Open post ↗": ["Open post ↗", "Post öffnen ↗", "Ouvrir le post ↗", "Abrir post ↗", "Abrir post ↗", "Apri post ↗"],
+"Mark sent": ["Verstuurd?", "Als gesendet", "Marquer envoyé", "Marcar enviado", "Marcar enviado", "Segna inviato"],
+"Sent ✓": ["Verstuurd ✓", "Gesendet ✓", "Envoyé ✓", "Enviado ✓", "Enviado ✓", "Inviato ✓"],
+"Free AI video tools: Meta AI, Kling, Hailuo or Gemini (Veo). Paste the prompt there.": ["Gratis AI-videotools: Meta AI, Kling, Hailuo of Gemini (Veo). Plak de prompt daar.", "Kostenlose KI-Video-Tools: Meta AI, Kling, Hailuo oder Gemini (Veo). Prompt dort einfügen.", "Outils vidéo IA gratuits : Meta AI, Kling, Hailuo ou Gemini (Veo). Colle le prompt.", "Herramientas gratis de vídeo IA: Meta AI, Kling, Hailuo o Gemini (Veo). Pega el prompt.", "Ferramentas grátis de vídeo IA: Meta AI, Kling, Hailuo ou Gemini (Veo). Cole o prompt.", "Strumenti video IA gratuiti: Meta AI, Kling, Hailuo o Gemini (Veo). Incolla il prompt."],
 "Services": ["Diensten", "Dienste", "Services", "Servicios", "Serviços", "Servizi"],
 "Digital": ["Digitaal", "Digital", "Numérique", "Digital", "Digital", "Digitale"],
 "Strong ({0}+)": ["Sterk ({0}+)", "Stark ({0}+)", "Fort ({0}+)", "Fuerte ({0}+)", "Forte ({0}+)", "Forte ({0}+)"],

@@ -551,26 +551,46 @@ async function background(env, opts = {}) {
 
 // ---- studio: the AI makes a website, name + logos, 10 TikToks and 10 ads for an idea ----------
 const J = (o, st = 200) => new Response(JSON.stringify(o), { status: st, headers: { "content-type": "application/json" } });
-async function make(env, id, kind) {
+async function make(env, id, kind, notes) {
   const rows = await sbGet(env, "path=eq.ideas/" + id + "&select=data");
   const d = rows[0] && rows[0].data;
   if (!d) return { error: "idea not found" };
   const brandRow = await sbGet(env, "path=eq.made/" + id + "-brand&select=data");
   const brand = brandRow[0] && brandRow[0].data && brandRow[0].data.pick;
-  const ctx = JSON.stringify({ idea: d.t, type: d.type, problem: d.prob, solution: d.sol, price: d.price, who: d.sell && d.sell.who, offer: d.sell && d.sell.offer, pitch: d.sell && d.sell.pitch, what: d.make && d.make.what, gaps: d.gaps, brand: brand || null });
+  const ctx = JSON.stringify({ idea: d.t, type: d.type, problem: d.prob, solution: d.sol, price: d.price, who: d.sell && d.sell.who, offer: d.sell && d.sell.offer, pitch: d.sell && d.sell.pitch, what: d.make && d.make.what, gaps: d.gaps, brand: brand || null, founder_choices: notes || null });
+  const choiceRule = notes ? "IMPORTANT: founder_choices are the founder's own decisions (customer words, price, page link, etc.). Use them exactly where they apply." : "";
   let prompt = "";
   if (kind === "brand") prompt = `You are a branding expert. Business: ${ctx}
 Make 5 short, catchy brand names (easy to say, English, ideally with a free .com or .shop) and 3 simple logos as clean SVG code (viewBox 0 0 200 200, flat, max 2 colors plus dark, no fonts that need loading, use simple shapes; the brand name may appear as <text> with font-family Arial).
+${choiceRule}
 Return JSON: {"names":[{"name":"","why":"one sentence","domain":"name.com"}],"logos":[{"for":"brand name","svg":"<svg ...>...</svg>","colors":["#hex","#hex"]}],"slogan":"short slogan"}`;
   if (kind === "tiktok") prompt = `You are a TikTok marketer for young founders. Business: ${ctx}
 Make 10 different TikTok videos (15-40 seconds, faceless or selfie, filmable with a phone, no paid tools). Mix formats: problem/solution, POV, before/after, myth, list, reaction to a real complaint, behind the scenes, customer story, tutorial, trend.
-Return JSON: {"videos":[{"title":"","format":"","hook":"first 2 seconds, spoken or on screen","shots":["shot 1","shot 2","shot 3","shot 4"],"onscreen":"text on screen","caption":"","hashtags":"#a #b #c","cta":"what to do at the end"}]}`;
+Also give for each video a ready prompt for a FREE AI video tool (like Meta AI, Kling free, Hailuo or Google Gemini/Veo in the free app) that creates a 5-8 second vertical clip for it, and an image prompt for a thumbnail.
+${choiceRule}
+Return JSON: {"videos":[{"title":"","format":"","hook":"first 2 seconds, spoken or on screen","shots":["shot 1","shot 2","shot 3","shot 4"],"onscreen":"text on screen","caption":"","hashtags":"#a #b #c","cta":"what to do at the end","aiVideo":"prompt in English for a free AI video tool, vertical 9:16, describe scene, camera, mood","aiImage":"prompt in English for a thumbnail image"}]}`;
   if (kind === "ads") prompt = `You are a performance marketer. Business: ${ctx}
 Make 10 ready-to-use ads for a tiny budget: 4 for TikTok/Instagram Reels, 3 for Instagram/Facebook feed, 2 for Google Search, 1 for Pinterest. Each must be different (pain, benefit, social proof, offer, curiosity, comparison).
+${choiceRule}
 Return JSON: {"ads":[{"platform":"","format":"","audience":"who to target and interests","headline":"","text":"primary text","cta":"button","visual":"exactly what the image or video shows","budget":"suggested daily budget in euros and how many days"}]}`;
   if (kind === "site") prompt = `You are a top web designer and copywriter. Build a COMPLETE, beautiful, modern, mobile-first one-page website that sells this to customers (not to founders). Business: ${ctx}
 Requirements: one self-contained HTML file with inline CSS and a little vanilla JS, no external scripts; Google Font allowed via <link>. English copy written for the customer. Sections: sticky header with brand name, hero (headline in the customer's words, subline, button), the problem (3 short pain points), the solution / product (what they get, how it works in 3 steps), benefits, launch offer with price and a "first 10 customers" discount, FAQ (5 questions), final call to action, footer. Include an order/signup form with name, email and message that POSTs JSON {name,email,message} with fetch to "/api/lead?site=${id}" and shows a thank-you message. Use the brand name if given, otherwise invent a short one. Tasteful colors, good spacing, big readable type, rounded corners, subtle shadows. No fake reviews or fake numbers.
+${choiceRule}
 Return JSON: {"html":"<!DOCTYPE html>..."}`;
+  if (kind === "leads") {
+    const ev = (await sbGet(env, "col=eq.proof&data->>idea=eq." + encodeURIComponent(id) + "&data->>example=eq.false&select=data&order=updated_at.desc&limit=60")).map((r) => r.data).filter((p) => p.url).slice(0, 50);
+    if (!ev.length) return { error: "no complaints with a link yet" };
+    const x = parse(await ai(env, `You help a young founder reply to real people who complained online. Business: ${ctx}
+${choiceRule}
+For each complaint write a short, friendly, personal reply in the SAME language as the complaint (mostly English). Refer to what they said, say you are building something that fixes it, offer the launch deal if there is one, ask if they want details. Max 3 sentences, no hard selling, no links unless founder_choices has a page link. Also rate 1-3 how likely they are to buy (3 = asks for a solution or would pay).
+Complaints (index: platform: text):
+${ev.map((p, i) => i + ": " + p.p + ": " + String(p.x).slice(0, 240)).join("\n")}
+Return JSON: {"people":[{"i":0,"msg":"...","score":1}]}`));
+    const people = (x.people || []).filter((q) => ev[q.i]).map((q) => ({ msg: q.msg, score: q.score || 1, p: ev[q.i].p, x: ev[q.i].x, url: ev[q.i].url, at: ev[q.i].at })).sort((a, b) => b.score - a.score);
+    const doc = { people, kind, idea: id, at: now() };
+    await sbPut(env, [{ path: "made/" + id + "-leads", data: doc }], false);
+    return doc;
+  }
   if (!prompt) return { error: "unknown kind" };
   const out = parse(await ai(env, prompt));
   if (kind === "brand" && out.names && out.names[0]) out.pick = { name: out.names[0].name, slogan: out.slogan || "" };
@@ -636,7 +656,8 @@ export default {
     if (u.pathname === "/api/make" && req.method === "POST") {
       if (!(await isOwner(req, env))) return J({ error: "Not allowed" }, 403);
       const id = (u.searchParams.get("id") || "").replace(/[^a-z0-9-]/g, "");
-      try { return J(await make(env, id, u.searchParams.get("kind"))); } catch (e) { return J({ error: String(e.message || e).slice(0, 300) }); }
+      let body = {}; try { body = await req.json(); } catch (e) {}
+      try { return J(await make(env, id, u.searchParams.get("kind"), body.notes || null)); } catch (e) { return J({ error: String(e.message || e).slice(0, 300) }); }
     }
     if (u.pathname.startsWith("/img/")) return ideaImage(req, env, ctx, decodeURIComponent(u.pathname.slice(5)), u.searchParams.get("v") === "2" ? 2 : 1);
     if (u.pathname === "/api/collect") {
