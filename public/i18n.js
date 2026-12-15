@@ -2,6 +2,12 @@
 // Order: nl, de, fr, es, pt, it
 window.IR_LANGS = [["en", "English"], ["nl", "Nederlands"], ["de", "Deutsch"], ["fr", "Français"], ["es", "Español"], ["pt", "Português"], ["it", "Italiano"]];
 window.IR_DICT = {
+"Continue as guest": ["Doorgaan als gast", "Als Gast fortfahren", "Continuer en invité", "Continuar como invitado", "Continuar como convidado", "Continua come ospite"],
+"As a guest you can look at all ideas. Your plan is only saved on this device.": ["Als gast kun je alle ideeën bekijken. Je plan wordt alleen op dit apparaat bewaard.", "Als Gast siehst du alle Ideen. Dein Plan wird nur auf diesem Gerät gespeichert.", "En invité tu vois toutes les idées. Ton plan est gardé sur cet appareil seulement.", "Como invitado ves todas las ideas. Tu plan solo se guarda en este dispositivo.", "Como convidado você vê todas as ideias. Seu plano fica só neste aparelho.", "Come ospite vedi tutte le idee. Il piano resta solo su questo dispositivo."],
+"You are a guest": ["Je bent gast", "Du bist Gast", "Tu es invité", "Eres invitado", "Você é convidado", "Sei ospite"],
+"Log in to save your plan on all your devices and claim ideas.": ["Log in om je plan op al je apparaten te bewaren en ideeën te claimen.", "Melde dich an, um deinen Plan überall zu speichern und Ideen zu reservieren.", "Connecte-toi pour garder ton plan partout et réserver des idées.", "Inicia sesión para guardar tu plan en todos tus dispositivos y reservar ideas.", "Entre para salvar seu plano em todos os aparelhos e reservar ideias.", "Accedi per salvare il piano ovunque e riservare idee."],
+"Log in or create account": ["Inloggen of account maken", "Anmelden oder Konto erstellen", "Se connecter ou créer un compte", "Iniciar sesión o crear cuenta", "Entrar ou criar conta", "Accedi o crea account"],
+"Log in to claim an idea": ["Log in om een idee te claimen", "Melde dich an, um eine Idee zu reservieren", "Connecte-toi pour réserver une idée", "Inicia sesión para reservar una idea", "Entre para reservar uma ideia", "Accedi per riservare un'idea"],
 "Product photo": ["Productfoto", "Produktfoto", "Photo produit", "Foto del producto", "Foto do produto", "Foto prodotto"],
 "In use": ["In gebruik", "Im Einsatz", "En utilisation", "En uso", "Em uso", "In uso"],
 "Sketch": ["Schets", "Skizze", "Croquis", "Boceto", "Esboço", "Schizzo"],

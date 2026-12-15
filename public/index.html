@@ -122,8 +122,8 @@ const eur=n=>'€'+(+n||0).toLocaleString('en-US');
 let st;try{st=JSON.parse(localStorage.getItem('ir5')||'null')}catch(x){}
 st=st||{saved:[],plans:{},tut:false,on:[]};st.plans=st.plans||{};st.saved=st.saved||[];st.on=st.on||[];
 let view='discover',cur=null,hist=[],q='',ready=false,failed='',signedIn=false,admin=false,uid='me',myEmail='',DB=null,USER=null;
-let inboxTotal=0,inboxLeft=0,countNow=()=>{};let rawIdeas=[],proofs=[],ideas=[],claims={},inboxRows=[],loginMode='up',wi=0,colLog='';
-const save=()=>{try{localStorage.setItem('ir5',JSON.stringify(st))}catch(x){}if(DB&&uid!=='me')DB.doc('data/users/'+uid+'/state').set({saved:st.saved,plans:st.plans,tut:st.tut,lang:st.lang,notes:st.notes||{},sent:st.sent||{}}).catch(()=>{})};
+let guest=false;let inboxTotal=0,inboxLeft=0,countNow=()=>{};let rawIdeas=[],proofs=[],ideas=[],claims={},inboxRows=[],loginMode='up',wi=0,colLog='';
+const save=()=>{try{localStorage.setItem('ir5',JSON.stringify(st))}catch(x){}if(DB&&uid!=='me'&&!guest)DB.doc('data/users/'+uid+'/state').set({saved:st.saved,plans:st.plans,tut:st.tut,lang:st.lang,notes:st.notes||{},sent:st.sent||{}}).catch(()=>{})};
 const LANGS=window.IR_LANGS||[['en','English']],LI=Object.fromEntries(LANGS.map(([k],n)=>[k,n-1]));
 if(!st.lang){const n=(navigator.language||'en').slice(0,2).toLowerCase();st.lang=LI[n]!==undefined?n:'en'}
 document.documentElement.lang=st.lang;
@@ -425,7 +425,7 @@ function studio(){
 // ---------- me / admin ----------
 function me(){
   return `<div class="stack"><div><div class="label">Account</div><h1>Me</h1></div>
-  <div class="card stack" style="gap:4px"><span class="label">Logged in as</span><b>${esc(myEmail||'—')}</b></div>
+  ${guest?`<div class="card stack"><b>You are a guest</b><p class="small muted">Log in to save your plan on all your devices and claim ideas.</p><button class="btn" data-a="login">Log in or create account</button></div>`:`<div class="card stack" style="gap:4px"><span class="label">Logged in as</span><b>${esc(myEmail||'—')}</b></div>`}
   <div class="card list" style="padding:0 16px">
    <button class="li between" data-a="langs" style="align-items:center;min-height:54px"><span>Language</span><span class="row muted small" data-raw>${esc((LANGS.find(l=>l[0]===st.lang)||LANGS[0])[1])} ${ico(I.right,18,'#8C94A6')}</span></button>
    ${[['install','Install the app'],['tour','Show the tour again'],...(admin?[['admin','Admin: collector']]:[]),['logout','Log out']].map(([a,l])=>`<button class="li between" data-a="${a}" style="align-items:center;min-height:54px"><span>${l}</span>${ico(I.right,18,'#8C94A6')}</button>`).join('')}
@@ -456,7 +456,8 @@ function welcome(){const [p,t,d]=SLIDES[wi];
    <h1>${t}</h1><p class="muted" style="font-size:16px">${d}</p>
    <div class="row" style="justify-content:center;gap:6px">${SLIDES.map((_,k)=>`<span style="width:${k===wi?24:8}px;height:8px;border-radius:4px;background:${k===wi?'var(--pri)':'var(--line)'}"></span>`).join('')}</div>
    <button class="btn" data-a="${wi<SLIDES.length-1?'wnext':'wdone'}">${wi<SLIDES.length-1?'Next':'Get started'}</button>
-   ${wi<SLIDES.length-1?'<button class="small muted" data-a="wdone" style="min-height:40px">Skip</button>':''}</div>`}
+   ${wi<SLIDES.length-1?'<button class="small muted" data-a="wdone" style="min-height:40px">Skip</button>':''}
+   <button class="btn2" data-a="guest">Continue as guest</button></div>`}
 function login(){
   return `<div class="stack" style="padding-top:30px"><div style="width:64px;height:64px;border-radius:18px;display:grid;place-items:center;background:linear-gradient(135deg,var(--pri),var(--pri2))">${ico(I.target,30,'#fff')}</div>
   <h1>${loginMode==='up'?'Create your account':'Log in'}</h1><p class="muted">Save ideas and keep your plan on all your devices.</p>
@@ -464,7 +465,9 @@ function login(){
   <label class="field"><span class="label">Password</span><input name="password" type="password" minlength="6" autocomplete="${loginMode==='up'?'new-password':'current-password'}" required></label>
   <button class="btn" type="submit">${loginMode==='up'?'Create account':'Log in'}</button>
   <button class="btn2" type="button" data-a="toggleLogin">${loginMode==='up'?'I already have an account':'New here? Create an account'}</button>
-  ${loginMode==='in'?'<button class="small muted" type="button" data-a="forgot" style="min-height:40px">Forgot password?</button>':''}</form></div>`}
+  ${loginMode==='in'?'<button class="small muted" type="button" data-a="forgot" style="min-height:40px">Forgot password?</button>':''}
+  <button class="btn2" type="button" data-a="guest" style="margin-top:6px">Continue as guest</button>
+  <p class="tiny muted" style="text-align:center">As a guest you can look at all ideas. Your plan is only saved on this device.</p></form></div>`}
 const TOUR=[['#tCard','An idea','Every card is a business idea based on real complaints.'],['#tSig','The 4 key numbers','Complaints, start budget, competition and what you can earn. Green is good.'],['#tFilters','Filters','Only cheap ideas, online, low competition or 100+ complaints.'],['nav [data-nav="plan"]','My plan','After you start an idea, your steps are here.']];
 let ti=0;
 function tour(){const steps=TOUR.filter(t=>$(t[0]));if(ti>=steps.length){$('#spot').style.display='none';st.tut=true;save();return}
@@ -498,6 +501,7 @@ document.addEventListener('click',async e=>{
   if(a==='save'){st.saved=st.saved.includes(cur)?st.saved.filter(x=>x!==cur):[...st.saved,cur];save();render();toast(st.saved.includes(cur)?'Saved':'Removed from saved')}
   if(a==='start'){if(!st.plans[cur])st.plans[cur]=[];save();toast('Plan started');hist=[];view='plan';render();scrollTo(0,0)}
   if(a==='claimInfo'){cur=D.id||cur;sheet('claim')}
+  if(a==='claim'&&guest){closeSheet();toast('Log in to claim an idea');return}
   if(a==='claim'){if(claims[cur]){toast('Already claimed');closeSheet();return}try{await DB.doc('claims/'+cur).set({by:uid,at:new Date().toISOString(),until:new Date(Date.now()+30*864e5).toISOString()});closeSheet();toast('Claimed for 30 days ✓')}catch(x){toast('Could not claim: '+(x.message||'error'))}}
   if(a==='order'){const k=D.svc;try{await DB.doc('orders/'+uid+'-'+k+'-'+Date.now()).set({by:uid,email:myEmail,svc:k,idea:cur||'',price:SVC[k].p,at:new Date().toISOString()});closeSheet();toast('Request sent. We email you soon ✓')}catch(x){toast('Could not send: '+(x.message||'error'))}}
   if(a==='wnext'){wi++;render()}
@@ -509,7 +513,9 @@ document.addEventListener('click',async e=>{
   if(a==='tnext'){ti++;tour()}
   if(a==='tskip'){$('#spot').style.display='none';st.tut=true;save()}
   if(a==='admin')go('admin');
-  if(a==='logout'){try{await IR_AUTH.signOut()}catch(x){}try{localStorage.removeItem('ir5')}catch(x){}location.reload()}
+  if(a==='guest'){try{localStorage.setItem('irGuest','1')}catch(x){}location.reload();return}
+  if(a==='login'){try{localStorage.removeItem('irGuest')}catch(x){}location.reload();return}
+  if(a==='logout'){try{localStorage.removeItem('irGuest')}catch(x){}try{await IR_AUTH.signOut()}catch(x){}try{localStorage.removeItem('ir5')}catch(x){}location.reload()}
   if(a==='runAll')runAll(t);
   if(a==='reload'){t.disabled=true;await countNow();render();toast('Updated ✓')}
 });
@@ -548,9 +554,11 @@ if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWor
   DB=await claude.use('db');USER=await claude.use('user');
   if(!DB){failed='Could not connect. Check your internet.';render();return}
   try{signedIn=USER?await USER.signedIn():false}catch(x){}
+  let guestOk=false;try{guestOk=localStorage.getItem('irGuest')==='1'}catch(x){}
+  if(!signedIn&&guestOk){guest=true;signedIn=true}
   if(!signedIn){clearTimeout(T);view='welcome';render();return}
-  try{uid=await USER.id()||'me';myEmail=USER.email?await USER.email():'';admin=!!(await USER.isOwner())}catch(x){}
-  try{const m=await DB.doc('data/users/'+uid+'/state').get();if(m.exists){const d=m.data();st={...st,...d,plans:{...(d.plans||{}),...st.plans}}}}catch(x){}
+  if(!guest)try{uid=await USER.id()||'me';myEmail=USER.email?await USER.email():'';admin=!!(await USER.isOwner())}catch(x){}
+  if(!guest)try{const m=await DB.doc('data/users/'+uid+'/state').get();if(m.exists){const d=m.data();st={...st,...d,plans:{...(d.plans||{}),...st.plans}}}}catch(x){}
   let got=0;setTimeout(()=>{if(!ready&&got>=1)got=1,mark()},8000);const mark=()=>{if(++got>=2&&!ready){failed='';ready=true;clearTimeout(T);render();if(!st.tut)setTimeout(()=>{ti=0;tour()},700)}};
   const rows=s=>s.docs.map(d=>({id:d.id,...d.data()}));
   const refresh=()=>{if(ready&&!$('#veil').classList.contains('on')&&$('#spot').style.display!=='block'&&!['INPUT','TEXTAREA'].includes(document.activeElement?.tagName))render()};
