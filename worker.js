@@ -344,7 +344,7 @@ async function ai(env, prompt, fast) {
     const models = env.AI_MODEL ? [env.AI_MODEL] : fast ? ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-flash-lite-latest", "gemini-3.5-flash"] : ["gemini-3.5-flash", "gemini-3.6-flash", "gemini-flash-latest", "gemini-3.5-flash-lite"];
     let last = "";
     for (const model of models) {
-      const r = await fetch("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", { method: "POST", headers: { Authorization: "Bearer " + env.GEMINI_API_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ model, max_tokens: 30000, response_format: { type: "json_object" }, messages: [{ role: "user", content: prompt }] }) });
+      const r = await fetch("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", { method: "POST", headers: { Authorization: "Bearer " + env.GEMINI_API_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ model, response_format: { type: "json_object" }, messages: [{ role: "user", content: prompt }] }) });
       if (r.ok) return (await r.json()).choices[0].message.content || "";
       last = "ai " + r.status + " " + model + " " + (await r.text()).slice(0, 160);
       if (r.status === 401 || r.status === 403) break; // wrong key: other models will not help
@@ -522,12 +522,15 @@ async function getStatus(env) { try { const r = await sbGet(env, "path=eq." + ST
 // One background round: collect from 1-2 sources, then let the AI read up to 3 x 150 complaints, then save the status.
 async function background(env, opts = {}) {
   const st = await getStatus(env), t = tick(), log = [];
+  const mark = (stage) => sbPut(env, [{ path: STATUS, data: { ...st, stage, stageAt: Date.now() } }], false).catch(() => {});
+  await mark("collecting");
   const boost = opts.boost || (st.boostUntil && Date.now() < st.boostUntil);
   const steps = [FREE[t % FREE.length], FREE[(t + 5) % FREE.length]];
   const socialDue = env.SOCIAVAULT_API_KEY && ((opts.social && Date.now() - (st.lastSocial || 0) > 3 * 36e5) || (new Date().getUTCHours() === 7 && Date.now() - (st.lastSocial || 0) > 20 * 36e5));
   if (socialDue) steps.splice(0, steps.length, SOCIAL_STEP); // social uses many requests, so it gets the round alone
   let found = 0;
   for (const n of steps) { const r = await runStep(env, n); found += r.found || 0; log.push(r.step + ": " + (r.error ? "error " + r.error.slice(0, 60) : (r.found || 0))); }
+  await mark("ai");
   let added = 0, made = 0, aiErr = "";
   const rounds = boost ? 2 : 1;
   for (let i = 0; i < rounds; i++) {
@@ -611,7 +614,7 @@ export default {
     const u = new URL(req.url);
     if (u.pathname === "/api/status") {
       const st = await getStatus(env);
-      return J({ lastRun: st.lastRun ? new Date(st.lastRun).toISOString() : null, left: st.left, total: st.total, lastFound: st.lastFound, lastAdded: st.lastAdded, aiErr: st.aiErr || "", log: st.log || [] });
+      return J({ stage: st.stage || "", stageAt: st.stageAt ? new Date(st.stageAt).toISOString() : null, lastRun: st.lastRun ? new Date(st.lastRun).toISOString() : null, left: st.left, total: st.total, lastFound: st.lastFound, lastAdded: st.lastAdded, aiErr: st.aiErr || "", log: st.log || [] });
     }
     if (u.pathname.startsWith("/site/")) {
       const id = decodeURIComponent(u.pathname.slice(6)).replace(/[^a-z0-9-]/g, "");
