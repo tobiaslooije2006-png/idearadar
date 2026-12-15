@@ -375,6 +375,31 @@ Be realistic and conservative. mo = euros per month after 3 months for a beginne
   await sbPut(env, [{ path: r.path, data: { ...d, ...keep, tr: null } }], false);
   return 1;
 }
+// Research with Google Search: real competitors with links and prices, market facts, sources.
+async function research(env) {
+  const ideas = (await sbGet(env, "col=eq.ideas&select=path,data")).filter((r) => r.data.auto && r.data.gap && !r.data.research);
+  if (!ideas.length) return 0;
+  const r0 = ideas[0], d = r0.data;
+  const prompt = `Research this small business idea on the web for a young first-time founder.
+Idea: ${d.t}. Problem: ${d.prob}. Solution: ${d.sol}.
+Find REAL existing competitors (companies, shops or products that already offer this), with their website, price and a real weak spot from reviews. Also find facts that show demand (market size, search interest, sales numbers, review counts), with numbers when you can.
+Answer ONLY with JSON: {"competitors":[{"n":"name","url":"https://...","pr":"price","weak":"weak spot"}],"market":"2-3 sentences with concrete numbers and where they come from","demand":["2-4 short facts that prove people want this"],"verdict":"one honest sentence: is this worth trying for a beginner, and why"}`;
+  let out = null, sources = [];
+  for (const model of ["gemini-3.5-flash", "gemini-3.6-flash", "gemini-flash-latest", "gemini-2.5-flash"]) {
+    const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent?key=" + env.GEMINI_API_KEY, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], tools: [{ google_search: {} }] }) });
+    if (!r.ok) { console.log("research", model, r.status); if (r.status === 401 || r.status === 403) break; continue; }
+    const j = await r.json(), c = (j.candidates || [])[0] || {};
+    const text = ((c.content || {}).parts || []).map((p) => p.text || "").join("");
+    sources = (((c.groundingMetadata || {}).groundingChunks) || []).map((g) => g.web && { t: g.web.title, u: g.web.uri }).filter(Boolean).slice(0, 8);
+    try { out = parse(text); } catch (e) { out = null; }
+    if (out) break;
+  }
+  const res = out ? { ...out, sources, at: now() } : { failed: true, at: now() };
+  const next = { ...d, research: res };
+  if (out && Array.isArray(out.competitors) && out.competitors.length) next.comp = out.competitors.filter((x) => x && x.n).slice(0, 6);
+  await sbPut(env, [{ path: r0.path, data: next }], false);
+  return 1;
+}
 const LANGS = ["nl", "de", "fr", "es", "pt", "it"];
 const TR_KEYS = ["t", "cat", "prob", "sol", "pitch", "gap", "gaps", "risk", "how", "skills", "price", "buy", "time", "pt", "comp", "earn", "players", "make", "sell", "explain"];
 async function translate(env) {
@@ -393,7 +418,7 @@ Return JSON: {"nl":{...},"de":{...},"fr":{...},"es":{...},"pt":{...},"it":{...}}
 }
 async function think(env, extras = true) {
   const items = await sbGet(env, "col=eq.inbox&data->>done=eq.false&select=path,data&order=updated_at.asc&limit=150");
-  if (!items.length) { if (!extras) return { added: 0, ideas: 0, note: "nothing new to process" }; const e = await enrich(env); return { added: 0, ideas: 0, enriched: e, translated: e ? 0 : await translate(env), note: "nothing new to process" }; }
+  if (!items.length) { if (!extras) return { added: 0, ideas: 0, note: "nothing new to process" }; let e = await enrich(env); if (!e && env.GEMINI_API_KEY) e = await research(env); return { added: 0, ideas: 0, enriched: e, translated: e ? 0 : await translate(env), note: "nothing new to process" }; }
   const ideas = await sbGet(env, "col=eq.ideas&select=path,data");
   const list = ideas.filter((r) => r.data.example !== true).map((r) => ({ id: r.data.id || r.path.split("/").pop(), t: r.data.t, prob: r.data.prob }));
   const prompt = `You help young first-time founders find small business ideas from real complaints.
@@ -424,7 +449,7 @@ Numbers: cost = realistic euros to start, hrs = hours per week, mo = realistic e
   await sbPut(env, items.map((r) => ({ path: r.path, data: { ...r.data, done: true } })), false);
   let enriched = 0;
   let translated = 0;
-  if (extras) try { enriched = await enrich(env); if (!enriched) translated = await translate(env); } catch (e) { console.log("enrich/translate", e.message); }
+  if (extras) try { enriched = await enrich(env); if (!enriched && env.GEMINI_API_KEY) enriched = await research(env); if (!enriched) translated = await translate(env); } catch (e) { console.log("enrich/translate", e.message); }
   return { added: writes.length, ideas: made, enriched, translated };
 }
 
@@ -492,6 +517,36 @@ async function background(env, opts = {}) {
   return next;
 }
 
+// ---- studio: the AI makes a website, name + logos, 10 TikToks and 10 ads for an idea ----------
+const J = (o, st = 200) => new Response(JSON.stringify(o), { status: st, headers: { "content-type": "application/json" } });
+async function make(env, id, kind) {
+  const rows = await sbGet(env, "path=eq.ideas/" + id + "&select=data");
+  const d = rows[0] && rows[0].data;
+  if (!d) return { error: "idea not found" };
+  const brandRow = await sbGet(env, "path=eq.made/" + id + "-brand&select=data");
+  const brand = brandRow[0] && brandRow[0].data && brandRow[0].data.pick;
+  const ctx = JSON.stringify({ idea: d.t, type: d.type, problem: d.prob, solution: d.sol, price: d.price, who: d.sell && d.sell.who, offer: d.sell && d.sell.offer, pitch: d.sell && d.sell.pitch, what: d.make && d.make.what, gaps: d.gaps, brand: brand || null });
+  let prompt = "";
+  if (kind === "brand") prompt = `You are a branding expert. Business: ${ctx}
+Make 5 short, catchy brand names (easy to say, English, ideally with a free .com or .shop) and 3 simple logos as clean SVG code (viewBox 0 0 200 200, flat, max 2 colors plus dark, no fonts that need loading, use simple shapes; the brand name may appear as <text> with font-family Arial).
+Return JSON: {"names":[{"name":"","why":"one sentence","domain":"name.com"}],"logos":[{"for":"brand name","svg":"<svg ...>...</svg>","colors":["#hex","#hex"]}],"slogan":"short slogan"}`;
+  if (kind === "tiktok") prompt = `You are a TikTok marketer for young founders. Business: ${ctx}
+Make 10 different TikTok videos (15-40 seconds, faceless or selfie, filmable with a phone, no paid tools). Mix formats: problem/solution, POV, before/after, myth, list, reaction to a real complaint, behind the scenes, customer story, tutorial, trend.
+Return JSON: {"videos":[{"title":"","format":"","hook":"first 2 seconds, spoken or on screen","shots":["shot 1","shot 2","shot 3","shot 4"],"onscreen":"text on screen","caption":"","hashtags":"#a #b #c","cta":"what to do at the end"}]}`;
+  if (kind === "ads") prompt = `You are a performance marketer. Business: ${ctx}
+Make 10 ready-to-use ads for a tiny budget: 4 for TikTok/Instagram Reels, 3 for Instagram/Facebook feed, 2 for Google Search, 1 for Pinterest. Each must be different (pain, benefit, social proof, offer, curiosity, comparison).
+Return JSON: {"ads":[{"platform":"","format":"","audience":"who to target and interests","headline":"","text":"primary text","cta":"button","visual":"exactly what the image or video shows","budget":"suggested daily budget in euros and how many days"}]}`;
+  if (kind === "site") prompt = `You are a top web designer and copywriter. Build a COMPLETE, beautiful, modern, mobile-first one-page website that sells this to customers (not to founders). Business: ${ctx}
+Requirements: one self-contained HTML file with inline CSS and a little vanilla JS, no external scripts; Google Font allowed via <link>. English copy written for the customer. Sections: sticky header with brand name, hero (headline in the customer's words, subline, button), the problem (3 short pain points), the solution / product (what they get, how it works in 3 steps), benefits, launch offer with price and a "first 10 customers" discount, FAQ (5 questions), final call to action, footer. Include an order/signup form with name, email and message that POSTs JSON {name,email,message} with fetch to "/api/lead?site=${id}" and shows a thank-you message. Use the brand name if given, otherwise invent a short one. Tasteful colors, good spacing, big readable type, rounded corners, subtle shadows. No fake reviews or fake numbers.
+Return JSON: {"html":"<!DOCTYPE html>..."}`;
+  if (!prompt) return { error: "unknown kind" };
+  const out = parse(await ai(env, prompt));
+  if (kind === "brand" && out.names && out.names[0]) out.pick = { name: out.names[0].name, slogan: out.slogan || "" };
+  const doc = { ...out, kind, idea: id, at: now() };
+  await sbPut(env, [{ path: "made/" + id + "-" + kind, data: doc }], false);
+  return doc;
+}
+
 // ---- product pictures: made once by AI, then kept in Cloudflare's cache ---------
 async function ideaImage(req, env, ctx, id, v) {
   const cache = caches.default, key = new Request("https://img.idearadar/" + encodeURIComponent(id) + "/" + v + "/a");
@@ -528,6 +583,25 @@ export default {
   async fetch(req, env0, ctx) {
     const env = clean(env0);
     const u = new URL(req.url);
+    if (u.pathname.startsWith("/site/")) {
+      const id = decodeURIComponent(u.pathname.slice(6)).replace(/[^a-z0-9-]/g, "");
+      const r = await sbGet(env, "path=eq.made/" + id + "-site&select=data");
+      const html = r[0] && r[0].data && r[0].data.html;
+      return new Response(html || "<h1>Not made yet</h1>", { status: html ? 200 : 404, headers: { "content-type": "text/html; charset=utf-8" } });
+    }
+    if (u.pathname === "/api/lead" && req.method === "POST") {
+      const site = (u.searchParams.get("site") || "").replace(/[^a-z0-9-]/g, "").slice(0, 80);
+      let b = {}; try { b = await req.json(); } catch (e) {}
+      const clean = (v) => String(v || "").slice(0, 1000);
+      if (!site || !b.email) return J({ error: "missing" }, 400);
+      await sbPut(env, [{ path: "leads/" + site + "-" + Date.now(), data: { site, name: clean(b.name), email: clean(b.email), message: clean(b.message), at: now() } }], false);
+      return J({ ok: true });
+    }
+    if (u.pathname === "/api/make" && req.method === "POST") {
+      if (!(await isOwner(req, env))) return J({ error: "Not allowed" }, 403);
+      const id = (u.searchParams.get("id") || "").replace(/[^a-z0-9-]/g, "");
+      try { return J(await make(env, id, u.searchParams.get("kind"))); } catch (e) { return J({ error: String(e.message || e).slice(0, 300) }); }
+    }
     if (u.pathname.startsWith("/img/")) return ideaImage(req, env, ctx, decodeURIComponent(u.pathname.slice(5)), u.searchParams.get("v") === "2" ? 2 : 1);
     if (u.pathname === "/api/collect") {
       if (req.method !== "POST") return new Response("POST only", { status: 405 });
