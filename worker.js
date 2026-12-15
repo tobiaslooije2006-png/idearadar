@@ -344,7 +344,7 @@ async function ai(env, prompt, fast) {
     const models = env.AI_MODEL ? [env.AI_MODEL] : fast ? ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-flash-lite-latest", "gemini-3.5-flash"] : ["gemini-3.5-flash", "gemini-3.6-flash", "gemini-flash-latest", "gemini-3.5-flash-lite"];
     let last = "";
     for (const model of models) {
-      const r = await fetch("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", { method: "POST", headers: { Authorization: "Bearer " + env.GEMINI_API_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ model, response_format: { type: "json_object" }, messages: [{ role: "user", content: prompt }] }) });
+      const r = await fetch("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", { method: "POST", headers: { Authorization: "Bearer " + env.GEMINI_API_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ model, max_tokens: 30000, response_format: { type: "json_object" }, messages: [{ role: "user", content: prompt }] }) });
       if (r.ok) return (await r.json()).choices[0].message.content || "";
       last = "ai " + r.status + " " + model + " " + (await r.text()).slice(0, 160);
       if (r.status === 401 || r.status === 403) break; // wrong key: other models will not help
@@ -380,7 +380,7 @@ Be realistic and conservative. mo = euros per month after 3 months for a beginne
 // Turn older ideas into simple Dutch (4 per round)
 const NL_KEYS = ["t", "cat", "prob", "sol", "pitch", "gap", "gaps", "risk", "how", "skills", "price", "make", "sell", "explain", "buy", "time", "pt", "earn"];
 async function dutchify(env) {
-  const ideas = (await sbGet(env, "col=eq.ideas&select=path,data")).filter((r) => r.data.auto && r.data.lang !== "nl").slice(0, 4);
+  const ideas = (await sbGet(env, "col=eq.ideas&select=path,data")).filter((r) => r.data.auto && r.data.lang !== "nl").slice(0, 2);
   if (!ideas.length) return 0;
   const src = ideas.map((r) => { const o = { id: r.path.split("/").pop() }; for (const k of NL_KEYS) if (r.data[k] !== undefined && r.data[k] !== "") o[k] = r.data[k]; return o; });
   const x = parse(await ai(env, `${DUTCH}
@@ -443,7 +443,7 @@ Return JSON: {"nl":{...},"de":{...},"fr":{...},"es":{...},"pt":{...},"it":{...}}
 }
 async function think(env, extras = true) {
   const items = await sbGet(env, "col=eq.inbox&data->>done=eq.false&select=path,data&order=updated_at.asc&limit=150");
-  if (!items.length) { if (!extras) return { added: 0, ideas: 0, note: "nothing new to process" }; let e = await dutchify(env); if (!e) e = await enrich(env); if (!e && env.GEMINI_API_KEY) e = await research(env); return { added: 0, ideas: 0, enriched: e, translated: 0, note: "nothing new to process" }; }
+  if (!items.length) { if (!extras) return { added: 0, ideas: 0, note: "nothing new to process" }; let e = 0; try { e = await dutchify(env); } catch (x) { console.log("dutchify", x.message); } if (!e) e = await enrich(env); if (!e && env.GEMINI_API_KEY) e = await research(env); return { added: 0, ideas: 0, enriched: e, translated: 0, note: "nothing new to process" }; }
   const ideas = await sbGet(env, "col=eq.ideas&select=path,data");
   const list = ideas.filter((r) => r.data.example !== true).map((r) => ({ id: r.data.id || r.path.split("/").pop(), t: r.data.t, prob: r.data.prob }));
   const prompt = `${DUTCH}
@@ -475,7 +475,7 @@ Numbers: cost = realistic euros to start, hrs = hours per week, mo = realistic e
   await sbPut(env, items.map((r) => ({ path: r.path, data: { ...r.data, done: true } })), false);
   let enriched = 0;
   let translated = 0;
-  if (extras) try { enriched = await dutchify(env); if (!enriched) enriched = await enrich(env); if (!enriched && env.GEMINI_API_KEY) enriched = await research(env); } catch (e) { console.log("enrich/translate", e.message); }
+  if (extras) try { try { enriched = await dutchify(env); } catch (e) { console.log("dutchify", e.message); } if (!enriched) enriched = await enrich(env); if (!enriched && env.GEMINI_API_KEY) enriched = await research(env); } catch (e) { console.log("enrich/translate", e.message); }
   return { added: writes.length, ideas: made, enriched, translated };
 }
 
