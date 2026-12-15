@@ -190,18 +190,20 @@ function chrome(){
 }
 
 // ---------- discover ----------
-const FILTERS=[['product','Physical products',i=>i.type==='Product'],['cheap','Under €100',i=>i.cost<=100],['online','Online',i=>i.on!==false],['low','Low competition',i=>i.lvl==='Low'],['big','100+ complaints',i=>i.n>=100],['saved','Saved',i=>st.saved.includes(i.id)]];
+const FILTERS=[['product','Physical products',i=>i.type==='Product'],['service','Services',i=>i.type==='Service'],['digital','Digital',i=>i.type==='Digital'],['strong','Strong (70+)',i=>i.score.total>=70],['growing','Growing fast',i=>i.week>=5],['new','New this week',i=>i.created&&Date.now()-new Date(i.created)<7*864e5],['cheap','Under €100',i=>i.cost<=100],['time','Little time (max 5h/week)',i=>i.hrs&&i.hrs<=5],['local','Local',i=>i.on===false],['researched','Researched online',i=>i.research&&!i.research.failed],['online','Online',i=>i.on!==false],['low','Low competition',i=>i.lvl==='Low'],['big','100+ complaints',i=>i.n>=100],['saved','Saved',i=>st.saved.includes(i.id)]];
 function discover(){
   let l=ideas.slice();
   for(const [k,,f] of FILTERS)if(st.on.includes(k))l=l.filter(f);
   if(q)l=l.filter(i=>(i.t+' '+i.prob+' '+i.cat).toLowerCase().includes(q.toLowerCase()));
-  l.sort((a,b)=>b.score.total-a.score.total||b.n-a.n);
+  const so=st.sort||'score';l.sort(so==='n'?(a,b)=>b.n-a.n:so==='new'?(a,b)=>String(b.created||'').localeCompare(String(a.created||'')):so==='cheap'?(a,b)=>(a.cost||0)-(b.cost||0):(a,b)=>b.score.total-a.score.total||b.n-a.n);
   const tot=ideas.reduce((s,i)=>s+i.n,0);
   return `<div class="stack">
   <div class="between"><div><div class="label">IdeaRadar</div><h1>Find your business</h1></div></div>
   <p class="muted">${ideas.length} ideas from ${fmt(tot)} real complaints people posted online.</p>
   <div class="search" id="tSearch">${ico(I.search,18,'#8C94A6')}<input id="q" placeholder="Search ideas" value="${esc(q)}" autocomplete="off" aria-label="Search ideas"></div>
   <div class="chips" id="tFilters">${FILTERS.map(([k,l])=>`<button class="chip ${st.on.includes(k)?'on':''}" data-f="${k}">${l}</button>`).join('')}</div>
+  <div class="row" style="gap:8px"><span class="tiny muted">Sort:</span><div class="chips" style="margin:0;padding:0;flex:1">${[['score','Best score'],['n','Most complaints'],['new','Newest'],['cheap','Cheapest']].map(([k,l])=>`<button class="chip ${(st.sort||'score')===k?'on':''}" style="height:30px;font-size:12px" data-sort="${k}">${l}</button>`).join('')}</div></div>
+  ${st.on.length?`<button class="tiny" style="color:#9DB0FF;font-weight:700;align-self:flex-start;min-height:28px" data-a="clearf">Clear filters (${st.on.length})</button>`:''}
   ${l.length?l.map((i,k)=>ideaCard(i,k)).join(''):`<div class="card stack" style="text-align:center;padding:30px 18px"><h2>${ideas.length?'No ideas match':'Ideas are on the way'}</h2><p class="muted small">${ideas.length?'Turn off a filter or change your search.':'The radar is reading new complaints right now. New ideas show up here by themselves.'}</p></div>`}
   </div>`;
 }
@@ -464,6 +466,7 @@ document.addEventListener('click',async e=>{
   if(e.target===$('#veil')){closeSheet();return}
   if(D.nav){hist=[];view=D.nav;render();scrollTo(0,0);return}
   if(D.open){go('idea',D.open);return}
+  if(D.sort){st.sort=D.sort;save();render();return}
   if(D.f){st.on=st.on.includes(D.f)?st.on.filter(x=>x!==D.f):[...st.on,D.f];save();render();return}
   if(D.sheet){sheet(D.sheet);return}
   if(D.sheetfor){cur=D.id||cur;sheet(D.sheetfor);return}
@@ -475,6 +478,7 @@ document.addEventListener('click',async e=>{
   if(D.lang){st.lang=D.lang;document.documentElement.lang=st.lang;save();buildData();closeSheet();render();return}
   const a=D.a;if(!a)return;
   if(a==='langs'){sheet('langs');return}
+  if(a==='clearf'){st.on=[];save();render();return}
   if(a==='back')back();
   if(a==='close')closeSheet();
   if(a==='save'){st.saved=st.saved.includes(cur)?st.saved.filter(x=>x!==cur):[...st.saved,cur];save();render();toast(st.saved.includes(cur)?'Saved':'Removed from saved')}
@@ -536,10 +540,9 @@ if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWor
   let got=0;setTimeout(()=>{if(!ready&&got>=1)got=1,mark()},8000);const mark=()=>{if(++got>=2&&!ready){failed='';ready=true;clearTimeout(T);render();if(!st.tut)setTimeout(()=>{ti=0;tour()},700)}};
   const rows=s=>s.docs.map(d=>({id:d.id,...d.data()}));
   const refresh=()=>{if(ready&&!$('#veil').classList.contains('on')&&$('#spot').style.display!=='block'&&document.activeElement?.id!=='q')render()};
-  DB.collection('ideas').onSnapshot(sn=>{rawIdeas=rows(sn);buildData();mark();refresh();if(admin)setTimeout(autoTranslate,2000)},er=>{failed='Could not read ideas: '+((er&&er.message)||'error');render()});
+  DB.collection('ideas').onSnapshot(sn=>{rawIdeas=rows(sn);buildData();mark();refresh()},er=>{failed='Could not read ideas: '+((er&&er.message)||'error');render()});
   DB.collection('proof').onSnapshot(sn=>{proofs=rows(sn);buildData();mark();refresh()},er=>{failed='Could not read posts: '+((er&&er.message)||'error');render()});
   DB.collection('claims').onSnapshot(sn=>{claims={};sn.docs.forEach(d=>{if(!d.id.includes('~')){const x=d.data();if(!x.until||new Date(x.until)>new Date())claims[d.id]=x}});refresh()},()=>{});
-  if(admin){claude.use('sample').then(x=>{SAMPLE=x;setTimeout(autoTranslate,3000)}).catch(()=>{})}
   if(admin){const cnt=async()=>{try{inboxTotal=await DB.count('inbox');inboxLeft=await DB.count('inbox',true);if(view==='admin'&&!running)refresh()}catch(x){}};countNow=async()=>{await loadStatus();await cnt()};countNow();setInterval(countNow,20000)}
 })();
 }

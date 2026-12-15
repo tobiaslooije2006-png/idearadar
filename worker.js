@@ -362,7 +362,8 @@ async function enrich(env) {
   if (!ideas.length) return 0;
   const r = ideas[0], d = r.data;
   const ev = await sbGet(env, "col=eq.proof&data->>idea=eq." + encodeURIComponent(d.id) + "&select=data&limit=25");
-  const prompt = `A young first-time founder with little money looks at this business idea: ${JSON.stringify({ t: d.t, prob: d.prob, sol: d.sol, price: d.price })}
+  const prompt = `${DUTCH}
+A young first-time founder with little money looks at this business idea: ${JSON.stringify({ t: d.t, prob: d.prob, sol: d.sol, price: d.price })}
 Real complaints about the problem:
 ${ev.map((e) => "- " + String(e.data.x).slice(0, 220)).join("\n")}
 Return JSON with: {"cost":0,"buy":[["item",0]],"hrs":0,"time":[["task",0]],"price":"price text with €","comp":[{"n":"real competitor name","w":"where","pr":"price","weak":"weak spot"}],"players":{"n":0,"level":"Low|Medium|High","note":"how you estimated"},"gap":"the single best opening in one sentence","gaps":["2-4 concrete openings based on the complaints"],"risk":"biggest risk","skills":["2-4 skills"],"diff":"Easy|Medium|Hard","mo":0,"earn":{"n":"who","w":"platform","rev":"estimate","how":"how estimated"},"pt":[["partner type","what they do","how to find them"]],"how":["4-5 short concrete steps"],"kw":"2-3 word keyword","make":{"what":"exactly what the founder makes or offers, in one or two plain sentences","mvp":["3-5 concrete things to build or prepare for the first version"],"tools":["2-4 cheap or free tools to make it, e.g. Canva, Shopify, Notion"],"time":"how long the first version takes, e.g. 1 weekend"},"sell":{"who":"the exact first customers","where":["3-4 concrete places to find them online or offline"],"offer":"the first offer in one sentence","pitch":"one-sentence pitch in plain words"},"type":"Product|Service|Digital","explain":[{"h":"short heading","t":"1-2 very concrete, simple sentences"}]}
@@ -372,15 +373,38 @@ Be realistic and conservative. mo = euros per month after 3 months for a beginne
   const keep = {};
   for (const k of ["explain", "type", "cost", "buy", "hrs", "time", "price", "comp", "players", "gap", "gaps", "risk", "skills", "diff", "mo", "earn", "pt", "how", "kw"]) if (x[k] !== undefined && x[k] !== "") keep[k] = x[k];
   if (!keep.gap) keep.gap = "—";
-  await sbPut(env, [{ path: r.path, data: { ...d, ...keep, tr: null } }], false);
+  await sbPut(env, [{ path: r.path, data: { ...d, ...keep, tr: null, lang: d.lang === "nl" ? "nl" : d.lang } }], false);
   return 1;
 }
 // Research with Google Search: real competitors with links and prices, market facts, sources.
+// Turn older ideas into simple Dutch (4 per round)
+const NL_KEYS = ["t", "cat", "prob", "sol", "pitch", "gap", "gaps", "risk", "how", "skills", "price", "make", "sell", "explain", "buy", "time", "pt", "earn"];
+async function dutchify(env) {
+  const ideas = (await sbGet(env, "col=eq.ideas&select=path,data")).filter((r) => r.data.auto && r.data.lang !== "nl").slice(0, 4);
+  if (!ideas.length) return 0;
+  const src = ideas.map((r) => { const o = { id: r.path.split("/").pop() }; for (const k of NL_KEYS) if (r.data[k] !== undefined && r.data[k] !== "") o[k] = r.data[k]; return o; });
+  const x = parse(await ai(env, `${DUTCH}
+Rewrite these business ideas in simple Dutch for a 19-year-old. Keep the same JSON keys, structure and numbers. Make titles short and clear. Keep brand and company names.
+${JSON.stringify(src)}
+Return JSON: {"ideas":[{"id":"...", ...same keys in Dutch}]}`));
+  const byId = Object.fromEntries((x.ideas || []).filter((o) => o && o.id).map((o) => [o.id, o]));
+  const writes = [];
+  for (const r of ideas) {
+    const id = r.path.split("/").pop(), nl = byId[id];
+    if (!nl) continue;
+    const keep = {};
+    for (const k of NL_KEYS) if (nl[k] !== undefined && nl[k] !== "") keep[k] = nl[k];
+    writes.push({ path: r.path, data: { ...r.data, ...keep, lang: "nl", tr: null } });
+  }
+  if (writes.length) await sbPut(env, writes, false);
+  return writes.length;
+}
 async function research(env) {
   const ideas = (await sbGet(env, "col=eq.ideas&select=path,data")).filter((r) => r.data.auto && r.data.gap && !r.data.research);
   if (!ideas.length) return 0;
   const r0 = ideas[0], d = r0.data;
-  const prompt = `Research this small business idea on the web for a young first-time founder.
+  const prompt = `${DUTCH}
+Research this small business idea on the web for a young first-time founder.
 Idea: ${d.t}. Problem: ${d.prob}. Solution: ${d.sol}.
 Find REAL existing competitors (companies, shops or products that already offer this), with their website, price and a real weak spot from reviews. Also find facts that show demand (market size, search interest, sales numbers, review counts), with numbers when you can.
 Answer ONLY with JSON: {"competitors":[{"n":"name","url":"https://...","pr":"price","weak":"weak spot"}],"market":"2-3 sentences with concrete numbers and where they come from","demand":["2-4 short facts that prove people want this"],"verdict":"one honest sentence: is this worth trying for a beginner, and why"}`;
@@ -400,6 +424,7 @@ Answer ONLY with JSON: {"competitors":[{"n":"name","url":"https://...","pr":"pri
   await sbPut(env, [{ path: r0.path, data: next }], false);
   return 1;
 }
+const DUTCH = "WRITE ALL TEXT IN SIMPLE DUTCH (Nederlands, B1-niveau): short sentences, everyday words, no jargon, no English words except brand names. Titles: max 5 words, plain Dutch, say exactly what it is (e.g. 'Bekers die niet omvallen', 'Organizer voor handbagage'). EXCEPTION: the field kw (search keyword) must stay in English, and keep the values of type (Product|Service|Digital), diff (Easy|Medium|Hard) and players.level (Low|Medium|High) in English.";
 const LANGS = ["nl", "de", "fr", "es", "pt", "it"];
 const TR_KEYS = ["t", "cat", "prob", "sol", "pitch", "gap", "gaps", "risk", "how", "skills", "price", "buy", "time", "pt", "comp", "earn", "players", "make", "sell", "explain"];
 async function translate(env) {
@@ -418,10 +443,11 @@ Return JSON: {"nl":{...},"de":{...},"fr":{...},"es":{...},"pt":{...},"it":{...}}
 }
 async function think(env, extras = true) {
   const items = await sbGet(env, "col=eq.inbox&data->>done=eq.false&select=path,data&order=updated_at.asc&limit=150");
-  if (!items.length) { if (!extras) return { added: 0, ideas: 0, note: "nothing new to process" }; let e = await enrich(env); if (!e && env.GEMINI_API_KEY) e = await research(env); return { added: 0, ideas: 0, enriched: e, translated: e ? 0 : await translate(env), note: "nothing new to process" }; }
+  if (!items.length) { if (!extras) return { added: 0, ideas: 0, note: "nothing new to process" }; let e = await dutchify(env); if (!e) e = await enrich(env); if (!e && env.GEMINI_API_KEY) e = await research(env); return { added: 0, ideas: 0, enriched: e, translated: 0, note: "nothing new to process" }; }
   const ideas = await sbGet(env, "col=eq.ideas&select=path,data");
   const list = ideas.filter((r) => r.data.example !== true).map((r) => ({ id: r.data.id || r.path.split("/").pop(), t: r.data.t, prob: r.data.prob }));
-  const prompt = `You help young first-time founders find small business ideas from real complaints.
+  const prompt = `${DUTCH}
+You help young first-time founders find small business ideas from real complaints.
 Existing ideas: ${JSON.stringify(list)}
 New complaints (index: text):
 ${items.map((r, i) => i + ": " + (r.data.hint ? "[found while searching for idea " + r.data.hint + "] " : "") + String(r.data.x).slice(0, 260)).join("\n")}
@@ -441,7 +467,7 @@ Numbers: cost = realistic euros to start, hrs = hours per week, mo = realistic e
     const cs = (n.cs || []).filter((i) => items[i]);
     if (cs.length < 2 || !n.idea || !n.idea.t) continue;
     const id = slug(n.idea.t);
-    writes.push({ path: "ideas/" + id, data: { ...n.idea, id, cust: cs.length, order: 100 + made, example: false, auto: true, created: now() } });
+    writes.push({ path: "ideas/" + id, data: { ...n.idea, id, cust: cs.length, order: 100 + made, example: false, auto: true, lang: "nl", created: now() } });
     cs.forEach((i) => writes.push(proof(items[i], id, null)));
     made++;
   }
@@ -449,7 +475,7 @@ Numbers: cost = realistic euros to start, hrs = hours per week, mo = realistic e
   await sbPut(env, items.map((r) => ({ path: r.path, data: { ...r.data, done: true } })), false);
   let enriched = 0;
   let translated = 0;
-  if (extras) try { enriched = await enrich(env); if (!enriched && env.GEMINI_API_KEY) enriched = await research(env); if (!enriched) translated = await translate(env); } catch (e) { console.log("enrich/translate", e.message); }
+  if (extras) try { enriched = await dutchify(env); if (!enriched) enriched = await enrich(env); if (!enriched && env.GEMINI_API_KEY) enriched = await research(env); } catch (e) { console.log("enrich/translate", e.message); }
   return { added: writes.length, ideas: made, enriched, translated };
 }
 

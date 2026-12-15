@@ -2,6 +2,19 @@
 // Order: nl, de, fr, es, pt, it
 window.IR_LANGS = [["en", "English"], ["nl", "Nederlands"], ["de", "Deutsch"], ["fr", "Français"], ["es", "Español"], ["pt", "Português"], ["it", "Italiano"]];
 window.IR_DICT = {
+"Services": ["Diensten", "Dienste", "Services", "Servicios", "Serviços", "Servizi"],
+"Digital": ["Digitaal", "Digital", "Numérique", "Digital", "Digital", "Digitale"],
+"Strong ({0}+)": ["Sterk ({0}+)", "Stark ({0}+)", "Fort ({0}+)", "Fuerte ({0}+)", "Forte ({0}+)", "Forte ({0}+)"],
+"Growing fast": ["Groeit snel", "Wächst schnell", "Croît vite", "Crece rápido", "Cresce rápido", "Cresce in fretta"],
+"New this week": ["Nieuw deze week", "Neu diese Woche", "Nouveau cette semaine", "Nuevo esta semana", "Novo esta semana", "Nuovo questa settimana"],
+"Little time (max {0}h/week)": ["Weinig tijd (max {0} uur/week)", "Wenig Zeit (max. {0} Std./Woche)", "Peu de temps (max {0} h/sem.)", "Poco tiempo (máx. {0} h/sem.)", "Pouco tempo (máx. {0} h/sem.)", "Poco tempo (max {0} h/sett.)"],
+"Researched online": ["Onderzocht op internet", "Online recherchiert", "Recherché en ligne", "Investigado online", "Pesquisado online", "Ricercato online"],
+"Sort:": ["Sorteer:", "Sortieren:", "Trier :", "Ordenar:", "Ordenar:", "Ordina:"],
+"Best score": ["Beste score", "Beste Bewertung", "Meilleur score", "Mejor puntuación", "Melhor nota", "Punteggio migliore"],
+"Most complaints": ["Meeste klachten", "Meiste Beschwerden", "Plus de plaintes", "Más quejas", "Mais reclamações", "Più lamentele"],
+"Newest": ["Nieuwste", "Neueste", "Plus récentes", "Más nuevas", "Mais novas", "Più recenti"],
+"Cheapest": ["Goedkoopste", "Günstigste", "Moins chères", "Más baratas", "Mais baratas", "Più economiche"],
+"Clear filters ({0})": ["Filters wissen ({0})", "Filter löschen ({0})", "Effacer les filtres ({0})", "Quitar filtros ({0})", "Limpar filtros ({0})", "Togli filtri ({0})"],
 "Researched on the internet": ["Onderzocht op internet", "Im Internet recherchiert", "Recherché sur internet", "Investigado en internet", "Pesquisado na internet", "Ricercato su internet"],
 "Make it for me": ["Maak het voor me", "Mach es für mich", "Fais-le pour moi", "Hazlo por mí", "Faça para mim", "Fallo per me"],
 "Free: the AI makes everything for this idea. Tap a button and wait.": ["Gratis: de AI maakt alles voor dit idee. Tik op een knop en wacht even.", "Gratis: Die KI macht alles für diese Idee. Tippe und warte kurz.", "Gratuit : l'IA fait tout pour cette idée. Touche un bouton et patiente.", "Gratis: la IA lo hace todo para esta idea. Toca un botón y espera.", "Grátis: a IA faz tudo para esta ideia. Toque e aguarde.", "Gratis: l'IA fa tutto per questa idea. Tocca e aspetta."],
@@ -133,7 +146,7 @@ window.IR_DICT = {
 "per week, Hard": ["per week, moeilijk", "pro Woche, schwer", "par semaine, difficile", "por semana, difícil", "por semana, difícil", "a settimana, difficile"],
 "Connections": ["Connecties", "Kontakte", "Contacts", "Contactos", "Contatos", "Contatti"],
 "partners you need": ["partners die je nodig hebt", "Partner, die du brauchst", "partenaires nécessaires", "socios que necesitas", "parceiros de que precisa", "partner che ti servono"],
-"Momentum": ["Momentum", "Dynamik", "Dynamique", "Impulso", "Tendência", "Slancio"],
+"Momentum": ["Groei", "Dynamik", "Dynamique", "Impulso", "Tendência", "Slancio"],
 "complaints last {0} days": ["klachten laatste {0} dagen", "Beschwerden letzte {0} Tage", "plaintes ces {0} derniers jours", "quejas últimos {0} días", "reclamações últimos {0} dias", "lamentele ultimi {0} giorni"],
 "What people say": ["Wat mensen zeggen", "Was Menschen sagen", "Ce que disent les gens", "Lo que dice la gente", "O que as pessoas dizem", "Cosa dice la gente"],
 "See all {0}": ["Bekijk alle {0}", "Alle {0} ansehen", "Voir les {0}", "Ver las {0}", "Ver todas as {0}", "Vedi tutte le {0}"],
