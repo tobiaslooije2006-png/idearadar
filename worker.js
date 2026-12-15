@@ -86,7 +86,7 @@ async function bluesky() {
 }
 // For each real idea: search more complaints about exactly that problem, so every idea keeps growing
 async function deepen(env) {
-  const ideas = (await sbGet(env, "col=eq.ideas&select=data")).map((r) => r.data).filter((d) => d.auto && d.kw);
+  const ideas = (await sbGet(env, "col=eq.ideas&data->>auto=eq.true&select=kw:data->>kw,id:data->>id")).map((r) => ({ auto: true, kw: r.kw, id: r.id })).filter((d) => d.kw);
   if (!ideas.length) return [];
   const t = tick(), out = [];
   for (const d of rot(ideas, 4, t)) {
@@ -100,7 +100,7 @@ async function deepen(env) {
 async function appStore(env) {
   const out = [];
   let terms = APP_TERMS;
-  try { const ideas = await sbGet(env, "col=eq.ideas&select=data"); terms = [...new Set(ideas.map((r) => r.data.kw).filter(Boolean).concat(APP_TERMS))].slice(0, 4); } catch (e) {}
+  try { const ideas = await sbGet(env, "col=eq.ideas&data->>auto=eq.true&select=kw:data->>kw"); terms = [...new Set(ideas.map((r) => r.kw).filter(Boolean).concat(APP_TERMS))].slice(0, 4); } catch (e) {}
   for (const t of terms) {
    try {
     const s = await getJSON("https://itunes.apple.com/search?entity=software&limit=1&country=us&term=" + encodeURIComponent(t));
@@ -200,7 +200,7 @@ async function youtube(env) {
   if (!env.YOUTUBE_API_KEY) return [];
   const out = [], t = tick();
   let kws = ["meal prep", "small business", "student life", "budgeting", "dog training", "freelancing", "skincare", "home workout"];
-  try { const ideas = await sbGet(env, "col=eq.ideas&select=data"); const k = ideas.map((r) => r.data).filter((d) => d.auto && d.kw).map((d) => d.kw); if (k.length) kws = k.concat(kws); } catch (e) {}
+  try { const ideas = await sbGet(env, "col=eq.ideas&data->>auto=eq.true&select=kw:data->>kw"); const k = ideas.map((r) => r.kw).filter(Boolean); if (k.length) kws = k.concat(kws); } catch (e) {}
   const q = YT_TOPICS[t % YT_TOPICS.length] + " " + kws[Math.floor(t / YT_TOPICS.length) % kws.length];
   const s = await getJSON("https://www.googleapis.com/youtube/v3/search?part=id&type=video&order=relevance&relevanceLanguage=en&maxResults=3&key=" + env.YOUTUBE_API_KEY + "&q=" + encodeURIComponent(q));
   for (const v of s.items || []) {
@@ -232,8 +232,8 @@ async function sv(env, path, params) {
 const vals = (o) => (Array.isArray(o) ? o : Object.values(o || {}));
 async function social(env) {
   if (!env.SOCIAVAULT_API_KEY) throw new Error("SOCIAVAULT_API_KEY is not set");
-  const ideas = await sbGet(env, "col=eq.ideas&select=data");
-  const kws = [...new Set(ideas.filter((r) => r.data.auto).map((r) => r.data.kw).filter(Boolean))];
+  const ideas = await sbGet(env, "col=eq.ideas&data->>auto=eq.true&select=kw:data->>kw");
+  const kws = [...new Set(ideas.map((r) => r.kw).filter(Boolean))];
   if (!kws.length) return [];
   const d = Math.floor(Date.now() / 864e5);
   const pick = [kws[d % kws.length], kws[(d + 1) % kws.length]].filter(Boolean);
@@ -358,7 +358,7 @@ const parse = (t) => { t = String(t).replace(/^```(json)?/i, "").replace(/```\s*
 const slug = (t) => String(t || "idea").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) + "-" + Date.now().toString(36);
 
 async function enrich(env) {
-  const ideas = (await sbGet(env, "col=eq.ideas&select=path,data")).filter((r) => r.data.auto && (!r.data.gap || !r.data.make || !r.data.explain));
+  const ideas = await sbGet(env, "col=eq.ideas&data->>auto=eq.true&or=(data->>gap.is.null,data->make.is.null,data->explain.is.null)&select=path,data&limit=1");
   if (!ideas.length) return 0;
   const r = ideas[0], d = r.data;
   const ev = await sbGet(env, "col=eq.proof&data->>idea=eq." + encodeURIComponent(d.id) + "&select=data&limit=25");
@@ -380,7 +380,7 @@ Be realistic and conservative. mo = euros per month after 3 months for a beginne
 // Turn older ideas into simple Dutch (4 per round)
 const NL_KEYS = ["t", "cat", "prob", "sol", "pitch", "gap", "gaps", "risk", "how", "skills", "price", "make", "sell", "explain", "buy", "time", "pt", "earn"];
 async function dutchify(env) {
-  const ideas = (await sbGet(env, "col=eq.ideas&select=path,data")).filter((r) => r.data.auto && r.data.lang !== "nl").slice(0, 2);
+  const ideas = await sbGet(env, "col=eq.ideas&data->>auto=eq.true&data->>lang=is.null&select=path,data&limit=2");
   if (!ideas.length) return 0;
   const src = ideas.map((r) => { const o = { id: r.path.split("/").pop() }; for (const k of NL_KEYS) if (r.data[k] !== undefined && r.data[k] !== "") o[k] = r.data[k]; return o; });
   const x = parse(await ai(env, `${DUTCH}
@@ -400,7 +400,7 @@ Return JSON: {"ideas":[{"id":"...", ...same keys in Dutch}]}`));
   return writes.length;
 }
 async function research(env) {
-  const ideas = (await sbGet(env, "col=eq.ideas&select=path,data")).filter((r) => r.data.auto && r.data.gap && !r.data.research);
+  const ideas = await sbGet(env, "col=eq.ideas&data->>auto=eq.true&data->>gap=not.is.null&data->research=is.null&select=path,data&limit=1");
   if (!ideas.length) return 0;
   const r0 = ideas[0], d = r0.data;
   const prompt = `${DUTCH}
@@ -444,8 +444,8 @@ Return JSON: {"nl":{...},"de":{...},"fr":{...},"es":{...},"pt":{...},"it":{...}}
 async function think(env, extras = true) {
   const items = await sbGet(env, "col=eq.inbox&data->>done=eq.false&select=path,data&order=updated_at.asc&limit=150");
   if (!items.length) { if (!extras) return { added: 0, ideas: 0, note: "nothing new to process" }; let e = 0; try { e = await dutchify(env); } catch (x) { console.log("dutchify", x.message); } if (!e) e = await enrich(env); if (!e && env.GEMINI_API_KEY) e = await research(env); return { added: 0, ideas: 0, enriched: e, translated: 0, note: "nothing new to process" }; }
-  const ideas = await sbGet(env, "col=eq.ideas&select=path,data");
-  const list = ideas.filter((r) => r.data.example !== true).map((r) => ({ id: r.data.id || r.path.split("/").pop(), t: r.data.t, prob: r.data.prob }));
+  const ideas = await sbGet(env, "col=eq.ideas&data->>auto=eq.true&select=path,id:data->>id,t:data->>t,prob:data->>prob");
+  const list = ideas.map((r) => ({ id: r.id || r.path.split("/").pop(), t: r.t, prob: r.prob }));
   const prompt = `${DUTCH}
 You help young first-time founders find small business ideas from real complaints.
 Existing ideas: ${JSON.stringify(list)}
