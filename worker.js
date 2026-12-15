@@ -386,7 +386,7 @@ async function dutchify(env) {
   const x = parse(await ai(env, `${DUTCH}
 Rewrite these business ideas in simple Dutch for a 19-year-old. Keep the same JSON keys, structure and numbers. Make titles short and clear. Keep brand and company names.
 ${JSON.stringify(src)}
-Return JSON: {"ideas":[{"id":"...", ...same keys in Dutch}]}`));
+Return JSON: {"ideas":[{"id":"...", ...same keys in Dutch}]}`, true));
   const byId = Object.fromEntries((x.ideas || []).filter((o) => o && o.id).map((o) => [o.id, o]));
   const writes = [];
   for (const r of ideas) {
@@ -442,7 +442,7 @@ Return JSON: {"nl":{...},"de":{...},"fr":{...},"es":{...},"pt":{...},"it":{...}}
   return 1;
 }
 async function think(env, extras = true) {
-  const items = await sbGet(env, "col=eq.inbox&data->>done=eq.false&select=path,data&order=updated_at.asc&limit=150");
+  const items = await sbGet(env, "col=eq.inbox&data->>done=eq.false&select=path,data&order=updated_at.asc&limit=250");
   if (!items.length) { if (!extras) return { added: 0, ideas: 0, note: "nothing new to process" }; let e = 0; try { e = await dutchify(env); } catch (x) { console.log("dutchify", x.message); } if (!e) e = await enrich(env); if (!e && env.GEMINI_API_KEY) e = await research(env); return { added: 0, ideas: 0, enriched: e, translated: 0, note: "nothing new to process" }; }
   const ideas = await sbGet(env, "col=eq.ideas&data->>auto=eq.true&select=path,id:data->>id,t:data->>t,prob:data->>prob");
   const list = ideas.map((r) => ({ id: r.id || r.path.split("/").pop(), t: r.t, prob: r.prob }));
@@ -532,7 +532,10 @@ async function background(env, opts = {}) {
   for (const n of steps) { const r = await runStep(env, n); found += r.found || 0; log.push(r.step + ": " + (r.error ? "error " + r.error.slice(0, 60) : (r.found || 0))); }
   await mark("ai");
   let added = 0, made = 0, aiErr = "";
-  const rounds = boost ? 2 : 1;
+  // The free Gemini key allows a limited number of AI calls per day, so the AI works every 12 minutes (every 6 minutes in turbo).
+  const aiTurn = t % (boost ? 3 : 6) === 0;
+  const rounds = aiTurn ? 1 : 0;
+  if (!aiTurn) aiErr = st.aiErr || "";
   for (let i = 0; i < rounds; i++) {
     try { const r = await think(env, i === 0); added += r.added || 0; made += r.ideas || 0; if (r.note) break; }
     catch (e) { aiErr = String(e.message || e).slice(0, 120); break; }
