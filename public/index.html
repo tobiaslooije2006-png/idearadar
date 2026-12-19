@@ -195,7 +195,7 @@ function discover(){
   let l=ideas.slice();
   for(const [k,,f] of FILTERS)if(st.on.includes(k))l=l.filter(f);
   if(q)l=l.filter(i=>(i.t+' '+i.prob+' '+i.cat).toLowerCase().includes(q.toLowerCase()));
-  const so=st.sort||'score';l.sort(so==='n'?(a,b)=>b.n-a.n:so==='new'?(a,b)=>String(b.created||'').localeCompare(String(a.created||'')):so==='cheap'?(a,b)=>(a.cost||0)-(b.cost||0):(a,b)=>b.score.total-a.score.total||b.n-a.n);
+  const so=st.sort||'score',weak=i=>i.n<3?1:0;l.sort((a,b)=>weak(a)-weak(b)||(so==='n'?b.n-a.n:so==='new'?String(b.created||'').localeCompare(String(a.created||'')):so==='cheap'?(a.cost||0)-(b.cost||0):b.score.total-a.score.total||b.n-a.n));// fewer than 3 real complaints: always at the bottom
   const tot=ideas.reduce((s,i)=>s+i.n,0);
   return `<div class="stack">
   <div class="between"><div><div class="label">IdeaRadar</div><h1>Find your business</h1></div></div>
@@ -435,13 +435,15 @@ function me(){
 function adminV(){
   const S=colStatus||{},now=Date.now(),boostOn=S.boostUntil&&now<S.boostUntil;
   const since=S.lastRun?Math.floor((now-S.lastRun)/6e4):null,next=S.lastRun?Math.max(1,2-((now-S.lastRun)/6e4%2|0)):2;
-  const left=inboxLeft,eta=left?Math.ceil(left/250)*(boostOn?6:12):0;
+  const left=inboxLeft,eta=left?Math.ceil(left/60)*(boostOn?4:6):0,U=S.aiUse||{},rest=Object.entries(S.cool||{}).filter(([,v])=>v>now);
   return `<div class="stack"><div class="between">${backBtn}<button class="chip row" style="gap:6px;height:42px" data-a="reload">${ico('<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>',18)}<span>Refresh</span></button></div><h1>Collector</h1>
   <div class="tiles"><div class="tile" style="min-height:0"><span class="label">Ideas</span><span class="num">${fmt(ideas.length)}</span></div><div class="tile" style="min-height:0"><span class="label">Real complaints</span><span class="num">${fmt(proofs.filter(p=>!p.example).length)}</span></div><div class="tile" style="min-height:0"><span class="label">Collected</span><span class="num">${fmt(inboxTotal)}</span></div><div class="tile" style="min-height:0"><span class="label">Waiting for AI</span><span class="num">${fmt(left)}</span></div></div>
   <div class="card stack" style="gap:8px"><div class="row">${ico(I.clock,18,'#34D399')}<b>Runs by itself every 2 minutes, also when the app is closed.</b></div>
    ${since!==null?`<p class="small muted">Last round: ${since} min ago · ${fmt(S.lastFound||0)} found · ${fmt(S.lastAdded||0)} linked</p><p class="small muted">Next round in about ${next} min</p>`:'<p class="small muted">No round yet.</p>'}
    ${(S.log||[]).length?`<p class="tiny muted" data-raw>${esc((S.log||[]).join(' · '))}</p>`:''}
    ${left?`<p class="small"><b>Ready in about ${eta} min</b></p>`:`<p class="small g"><b>All complaints are read ✓</b></p>`}
+   ${U.day?`<p class="small muted">AI today: Gemini ${fmt(U.gemini||0)} · Cloudflare ${fmt(U.cf||0)}${U.fail?' · failed '+fmt(U.fail):''}</p>`:''}
+   ${rest.map(([k,v])=>`<p class="small" style="color:#FBBF24">${k==='cf'?'Cloudflare AI':'Gemini'} is resting (free limit) until ${new Date(v).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:false})}</p>`).join('')}
    ${S.aiErr?`<p class="small b">AI problem: <span data-raw>${esc(S.aiErr)}</span></p>`:''}</div>
   <div class="card stack"><b>Collect everything now</b><p class="small muted">Turbo for 1 hour: the AI reads twice as fast, plus TikTok, Instagram, Reddit, X and YouTube. You can close the app.</p>
   <button class="btn" data-a="runAll" ${running||boostOn?'disabled':''}>${running?'<span class="spin" style="width:20px;height:20px;border-width:3px;margin:0"></span> Busy…':boostOn?`Turbo is on · ${Math.ceil((S.boostUntil-now)/6e4)} min left`:ico(I.bolt,18)+' Collect now'}</button><p id="colOut" class="small muted" data-raw>${esc(colLog)}</p></div>

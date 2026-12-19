@@ -13,10 +13,16 @@
 
   const snapOf = (rows) => ({ docs: rows.map((r) => ({ id: last(r.path), data: () => r.data })), metadata: { fromCache: false } });
   const subs = {};
+  // Supabase gives at most 1000 rows per request, so read big lists in pages of 1000.
   async function fetchCol(col) {
-    const { data, error } = await sb.from('ir_docs').select('path,data').eq('col', col);
-    if (error) throw error;
-    return data || [];
+    const out = [];
+    for (let from = 0; from < 50000; from += 1000) {
+      const { data, error } = await sb.from('ir_docs').select('path,data').eq('col', col).order('path').range(from, from + 999);
+      if (error) throw error;
+      out.push(...(data || []));
+      if (!data || data.length < 1000) break;
+    }
+    return out;
   }
   // Many changes can arrive at once (the collector writes hundreds of rows). Reload each list at most once every 5 seconds.
   const timers = {}, lastRun = {};
