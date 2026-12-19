@@ -1,10 +1,11 @@
 // IdeaRadar worker: serves the app (public/) and collects complaints automatically.
-// Every 10 minutes one step runs (cron), so all sources and the AI step run once an hour. Steps 0-3 collect from open sources, step 4 adds YouTube and
-// user posts, step 5 lets AI turn new complaints into proof for existing ideas or into new ideas.
+// The cron runs every 2 minutes: 2 of every 3 rounds collect from free sources, every 3rd round is an AI round
+// (read complaints, simple Dutch, merge duplicates, check old complaints, extra info and research).
 // Settings (Cloudflare → idearadar → Settings → Variables and Secrets):
 //   SB_SERVICE_KEY  (Supabase secret / service_role key)    required
 //   OWNER_EMAIL     (the admin's login email)                 required for the admin button
-//   GEMINI_API_KEY or ANTHROPIC_API_KEY                       required for the AI step
+//   GEMINI_API_KEY                                            free Gemini key (smart, small daily limit)
+//   AI binding (wrangler.jsonc)                               Cloudflare Workers AI, free, no key
 //   YOUTUBE_API_KEY                                           optional
 //   SOCIAVAULT_API_KEY  TikTok, Instagram and Reddit via SociaVault (paid per request)   optional
 // Privacy: social comments are stored without usernames, only the text and a link to the video or post.
@@ -333,30 +334,99 @@ async function social(env) {
 }
 
 // ---- AI ------------------------------------------------------------------
-async function ai(env, prompt, fast) {
-  if (env.ANTHROPIC_API_KEY) {
-    const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" }, body: JSON.stringify({ model: env.AI_MODEL || "claude-haiku-5-5", max_tokens: 8000, messages: [{ role: "user", content: prompt + "\n\nAnswer ONLY with valid JSON." }] }) });
-    if (!r.ok) throw new Error("ai " + r.status + " " + (await r.text()).slice(0, 200));
-    return ((await r.json()).content || []).filter((c) => c.type === "text").map((c) => c.text).join("");
+// Two free AIs. Gemini (smart, small free limit) and Cloudflare Workers AI (binding "AI", no key, 10,000 free "neurons" a day).
+// Light jobs (sorting complaints, Dutch rewrites, duplicate checks) go to Cloudflare first; heavy jobs (research, website, studio) to Gemini first.
+// If one AI fails or hits its limit, the other one takes over. Errors are kept in status.aiErr.
+const CF_MAIN = ["@cf/google/gemma-4-26b-a4b-it", "@cf/qwen/qwen3-30b-a3b-fp8", "@cf/meta/llama-3.3-70b-instruct-fp8-fast"];
+const CF_BIG = ["@cf/meta/llama-3.3-70b-instruct-fp8-fast", "@cf/google/gemma-4-26b-a4b-it", "@cf/qwen/qwen3-30b-a3b-fp8"];
+let COOL = {}, AIERR = [], AIUSE = {};
+const coolOn = (k) => !!(COOL[k] && Date.now() < COOL[k]);
+const nextUtc = (h) => { const d = new Date(); d.setUTCHours(h, 5, 0, 0); if (d.getTime() <= Date.now()) d.setUTCDate(d.getUTCDate() + 1); return d.getTime(); };
+const hhmm = (t) => new Date(t).toISOString().slice(11, 16) + " UTC";
+function useAI(via) { const day = new Date().toISOString().slice(0, 10); if (AIUSE.day !== day) AIUSE = { day, gemini: 0, cf: 0, fail: 0 }; AIUSE[via] = (AIUSE[via] || 0) + 1; }
+async function gemini(env, prompt, fast, raw) {
+  if (!env.GEMINI_API_KEY) throw new Error("no key");
+  if (coolOn("gemini")) throw new Error("limit reached, rests until " + hhmm(COOL.gemini));
+  // Google retires old models; try current ones in order. Each model has its own free limit, so a 429 moves on to the next one.
+  const models = env.AI_MODEL ? [env.AI_MODEL] : fast ? ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-flash-lite-latest"] : ["gemini-3.5-flash", "gemini-flash-latest", "gemini-3.5-flash-lite"];
+  let last = "", n429 = 0, day = false;
+  for (const model of models) {
+    const r = await fetch("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", { method: "POST", headers: { Authorization: "Bearer " + env.GEMINI_API_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ model, ...(raw ? {} : { response_format: { type: "json_object" } }), messages: [{ role: "user", content: prompt }] }) });
+    if (r.ok) { const j = await r.json(); const t = ((j.choices || [])[0] || {}).message; if (t && t.content) return t.content; last = model + " empty answer"; continue; }
+    const body = (await r.text()).slice(0, 400);
+    last = r.status + " " + model + " " + body.replace(/\s+/g, " ").slice(0, 120);
+    if (r.status === 429) { n429++; if (/per ?day|PerDay|daily/i.test(body)) day = true; continue; }
+    if (r.status === 401 || r.status === 403) break; // wrong key: other models will not help
+    if (r.status === 503 || r.status === 500) await new Promise((ok) => setTimeout(ok, 1000));
   }
-  if (env.GEMINI_API_KEY) {
-    // Google retires old models; try current ones in order and skip any that answer 404.
-    const models = env.AI_MODEL ? [env.AI_MODEL] : fast ? ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-flash-lite-latest", "gemini-3.5-flash"] : ["gemini-3.5-flash", "gemini-3.6-flash", "gemini-flash-latest", "gemini-3.5-flash-lite"];
-    let last = "";
-    for (const model of models) {
-      const r = await fetch("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", { method: "POST", headers: { Authorization: "Bearer " + env.GEMINI_API_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ model, response_format: { type: "json_object" }, messages: [{ role: "user", content: prompt }] }) });
-      if (r.ok) return (await r.json()).choices[0].message.content || "";
-      last = "ai " + r.status + " " + model + " " + (await r.text()).slice(0, 160);
-      if (r.status === 401 || r.status === 403) break; // wrong key: other models will not help
-      if (r.status === 503 || r.status === 500) await new Promise((ok) => setTimeout(ok, 1500));
-    }
-    throw new Error(last);
-  }
-  throw new Error("no AI key set");
+  if (n429 && n429 === models.length) COOL.gemini = day ? nextUtc(8) : Date.now() + 15 * 6e4; // Gemini's day starts at midnight in California (08:00 UTC)
+  throw new Error(last);
 }
-const parse = (t) => { t = String(t).replace(/^```(json)?/i, "").replace(/```\s*$/, "").trim(); return JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1)); };
+const cfText = (r) => {
+  if (!r) return "";
+  if (typeof r === "string") return r;
+  if (typeof r.response === "string") return r.response;
+  if (r.response && typeof r.response === "object") return JSON.stringify(r.response);
+  const c = (r.choices || [])[0];
+  if (c) return (c.message && (c.message.content || "")) || c.text || "";
+  return "";
+};
+async function cfai(env, prompt, big, max) {
+  if (!env.AI || !env.AI.run) throw new Error("AI binding missing");
+  if (coolOn("cf")) throw new Error("daily limit reached, rests until " + hhmm(COOL.cf));
+  let last = "";
+  for (const model of big ? CF_BIG : CF_MAIN) {
+    try {
+      const inp = { messages: [{ role: "system", content: "You answer ONLY with one valid JSON object (or the exact format the user asks for). No markdown fences, no explanation." }, { role: "user", content: prompt + (model.includes("qwen3") ? "\n/no_think" : "") }], max_tokens: max || 4096, temperature: 0.3 };
+      if (model.includes("gemma-4")) inp.chat_template_kwargs = { enable_thinking: false };
+      const t = cfText(await env.AI.run(model, inp)).replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+      if (t) return t;
+      last = model.split("/").pop() + " empty answer";
+    } catch (e) {
+      last = model.split("/").pop() + " " + String(e.message || e).slice(0, 120);
+      if (/4006|daily free allocation|neurons/i.test(last)) { COOL.cf = nextUtc(0); break; } // free neurons are used up until midnight UTC
+    }
+  }
+  throw new Error(last);
+}
+// opt: { task: name for the error list, light: true for light jobs, big: bigger Cloudflare model, raw: return text instead of JSON, max: max answer tokens }
+async function ai(env, prompt, opt = {}) {
+  const order = opt.light ? ["cf", "gemini"] : ["gemini", "cf"];
+  if (env.ANTHROPIC_API_KEY) order.unshift("claude");
+  const errs = [];
+  for (const via of order) {
+    try {
+      let t;
+      if (via === "claude") {
+        const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" }, body: JSON.stringify({ model: env.AI_MODEL || "claude-haiku-5-5", max_tokens: 8000, messages: [{ role: "user", content: prompt + (opt.raw ? "" : "\n\nAnswer ONLY with valid JSON.") }] }) });
+        if (!r.ok) throw new Error(r.status + " " + (await r.text()).slice(0, 120));
+        t = ((await r.json()).content || []).filter((c) => c.type === "text").map((c) => c.text).join("");
+      } else t = via === "cf" ? await cfai(env, prompt, opt.big, opt.max) : await gemini(env, prompt, opt.light, opt.raw);
+      const out = opt.raw ? rawHtml(t) : parse(t);
+      useAI(via);
+      if (errs.length) AIERR.push((opt.task || "ai") + ": " + errs.join(" | ") + " → " + via + " ok");
+      return out;
+    } catch (e) { errs.push(via + " " + String(e.message || e).slice(0, 150)); }
+  }
+  useAI("fail");
+  const msg = (opt.task || "ai") + ": " + errs.join(" | ");
+  AIERR.push(msg);
+  const err = new Error(msg); err.ai = true; throw err; // already in the error list
+}
+const rawHtml = (t) => { t = String(t); const a = t.search(/<!DOCTYPE|<html/i), b = t.toLowerCase().lastIndexOf("</html>"); if (a < 0 || b < a) { try { const j = parse(t); if (j.html) return j.html; } catch (e) {} throw new Error("no HTML in answer"); } return t.slice(a, b + 7); };
+const parse = (t) => {
+  t = String(t).replace(/<think>[\s\S]*?<\/think>/g, "").replace(/```(json)?/gi, "").trim();
+  const a = t.indexOf("{"), b = t.lastIndexOf("}");
+  if (a < 0 || b < a) throw new Error("no JSON in answer");
+  t = t.slice(a, b + 1);
+  try { return JSON.parse(t); } catch (e) { return JSON.parse(t.replace(/,\s*([}\]])/g, "$1")); } // small models sometimes leave a trailing comma
+};
 const slug = (t) => String(t || "idea").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) + "-" + Date.now().toString(36);
 
+const sbDel = async (env, q) => { const r = await fetch(SB + "/rest/v1/ir_docs?" + q, { method: "DELETE", headers: sbH(env, { Prefer: "return=minimal" }) }); if (!r.ok) throw new Error("db delete " + r.status + " " + (await r.text()).slice(0, 200)); };
+const inList = (paths) => "path=in.(" + paths.map((p) => '"' + p + '"').join(",") + ")";
+
+// Extra info per idea: costs, competitors, how to make and sell it, 7-point explanation (heavy: Gemini first)
 async function enrich(env) {
   const ideas = await sbGet(env, "col=eq.ideas&data->>auto=eq.true&or=(data->>gap.is.null,data->make.is.null,data->explain.is.null)&select=path,data&limit=1");
   if (!ideas.length) return 0;
@@ -369,24 +439,143 @@ ${ev.map((e) => "- " + String(e.data.x).slice(0, 220)).join("\n")}
 Return JSON with: {"cost":0,"buy":[["item",0]],"hrs":0,"time":[["task",0]],"price":"price text with €","comp":[{"n":"real competitor name","w":"where","pr":"price","weak":"weak spot"}],"players":{"n":0,"level":"Low|Medium|High","note":"how you estimated"},"gap":"the single best opening in one sentence","gaps":["2-4 concrete openings based on the complaints"],"risk":"biggest risk","skills":["2-4 skills"],"diff":"Easy|Medium|Hard","mo":0,"earn":{"n":"who","w":"platform","rev":"estimate","how":"how estimated"},"pt":[["partner type","what they do","how to find them"]],"how":["4-5 short concrete steps"],"kw":"2-3 word keyword","make":{"what":"exactly what the founder makes or offers, in one or two plain sentences","mvp":["3-5 concrete things to build or prepare for the first version"],"tools":["2-4 cheap or free tools to make it, e.g. Canva, Shopify, Notion"],"time":"how long the first version takes, e.g. 1 weekend"},"sell":{"who":"the exact first customers","where":["3-4 concrete places to find them online or offline"],"offer":"the first offer in one sentence","pitch":"one-sentence pitch in plain words"},"type":"Product|Service|Digital","explain":[{"h":"short heading","t":"1-2 very concrete, simple sentences"}]}
 For "explain" give exactly 7 points a 16-year-old understands, in this order: 1 What it is (describe what it looks like or how it works, very concretely), 2 Who buys it and why, 3 How you make or get it (supplier, material or tool), 4 What it costs you per unit or per customer, 5 What you sell it for and what you keep, 6 How you get your first 10 customers, 7 The biggest risk and how to avoid it.
 Be realistic and conservative. mo = euros per month after 3 months for a beginner. Name real competitors only.`;
-  const x = parse(await ai(env, prompt));
+  const x = await ai(env, prompt, { task: "enrich", max: 6000 });
   const keep = {};
-  for (const k of ["explain", "type", "cost", "buy", "hrs", "time", "price", "comp", "players", "gap", "gaps", "risk", "skills", "diff", "mo", "earn", "pt", "how", "kw"]) if (x[k] !== undefined && x[k] !== "") keep[k] = x[k];
-  if (!keep.gap) keep.gap = "—";
-  await sbPut(env, [{ path: r.path, data: { ...d, ...keep, tr: null, lang: d.lang === "nl" ? "nl" : d.lang } }], false);
+  for (const k of ["explain", "type", "cost", "buy", "hrs", "time", "price", "comp", "players", "gap", "gaps", "risk", "skills", "diff", "mo", "earn", "pt", "how", "make", "sell"]) if (x[k] !== undefined && x[k] !== "") keep[k] = x[k];
+  if (!keep.gap) keep.gap = d.gap || "—";
+  if (!keep.make) keep.make = d.make || { what: d.sol || "" }; // never ask again for the same idea
+  if (!keep.explain) keep.explain = d.explain || [];
+  await sbPut(env, [{ path: r.path, data: { ...d, ...keep, tr: null, nlv: null } }], false); // nlv null: the Dutch check looks at it again
   return 1;
 }
-// Research with Google Search: real competitors with links and prices, market facts, sources.
-// Turn older ideas into simple Dutch (4 per round)
+
+// ---- simple Dutch everywhere (light: Cloudflare first) ----
+// Every idea is checked once (nlv: 2). Titles longer than 5 words or text that still looks English is rewritten by the AI.
+const NL_VERSION = 2;
+const SKIP_NL = new Set(["kw", "type", "diff", "level", "url", "u", "id", "n", "w", "pr", "sources", "at", "r", "rv", "failed", "lang", "nlv", "dd", "tr", "auto", "example", "created", "on", "order", "cust", "merged"]);
+const EN_WORDS = new Set("the and with without that this lack lacks lacking many most users user but only their they them from have has which offers offer expensive limited poor customers customer quality features feature not are you your easy hard difficult complex based provides focus focused".split(" "));
+function looksEnglish(s) { const w = String(s).toLowerCase().match(/[a-z']+/g) || []; const hit = new Set(w.filter((x) => EN_WORDS.has(x))); return hit.size >= 2 || (w.length >= 3 && hit.size >= 1 && hit.size / w.length > 0.25); }
+function englishParts(v, key) {
+  if (v == null || SKIP_NL.has(key)) return false;
+  if (typeof v === "string") return looksEnglish(v);
+  if (Array.isArray(v)) return v.some((x) => englishParts(x, ""));
+  if (typeof v === "object") return Object.entries(v).some(([k, x]) => englishParts(x, k));
+  return false;
+}
+const NL_FIELDS = ["t", "cat", "prob", "sol", "pitch", "gap", "gaps", "risk", "how", "skills", "price", "make", "sell", "explain", "buy", "time", "pt", "earn", "comp", "players", "research"];
+const titleOk = (t) => String(t || "").trim().split(/\s+/).length <= 5 && !looksEnglish(t);
+function nlTodo(d) { const f = NL_FIELDS.filter((k) => k !== "t" && englishParts(d[k], k)); if (!titleOk(d.t) || f.length) return ["t", ...f.filter((k) => k !== "t")]; return []; }
+async function polish(env) {
+  const rows = await sbGet(env, "col=eq.ideas&or=(data->>nlv.is.null,data->>nlv.lt." + NL_VERSION + ")&select=path,data&limit=8");
+  if (!rows.length) return 0;
+  const ok = [], fix = [];
+  for (const r of rows) { const f = nlTodo(r.data); (f.length ? fix : ok).push({ r, f }); }
+  const writes = ok.map(({ r }) => ({ path: r.path, data: { ...r.data, nlv: NL_VERSION, lang: "nl" } }));
+  const batch = fix.slice(0, 2);
+  if (batch.length) {
+    const src = batch.map(({ r, f }) => { const o = { id: r.path.split("/").pop() }; for (const k of f) if (r.data[k] !== undefined && r.data[k] !== "") o[k] = r.data[k]; if (!o.prob && r.data.prob) o.prob = r.data.prob; return o; });
+    let x = {};
+    try {
+      x = await ai(env, `${DUTCH}
+Rewrite these business ideas so EVERY text value is simple Dutch (B1) a 19-year-old understands: short sentences, everyday words, no jargon, no English words (except brand and company names). The title "t" must be at most 5 words and say exactly what it is. Keep exactly the same JSON keys, structure and numbers. Do not add or remove fields. Keep urls, names of competitors and the fields "n", "w", "pr", "level" as they are.
+${JSON.stringify(src)}
+Return JSON: {"ideas":[{"id":"...", ...same keys}]}`, { task: "dutch", light: true, max: 6000 });
+    } catch (e) { if (writes.length) await sbPut(env, writes, false); throw e; }
+    const byId = Object.fromEntries((x.ideas || []).filter((o) => o && o.id).map((o) => [o.id, o]));
+    for (const { r, f } of batch) {
+      const id = r.path.split("/").pop(), nl = byId[id], d = { ...r.data };
+      if (nl) for (const k of f) { const v = nl[k]; if (v === undefined || v === "" || typeof v !== typeof d[k]) continue; if (Array.isArray(d[k]) !== Array.isArray(v)) continue; d[k] = v; }
+      const tries = (d.nlTry || 0) + 1;
+      const done = titleOk(d.t) || tries >= 3; // after 3 tries accept what we have, so one idea never blocks the rest
+      writes.push({ path: r.path, data: { ...d, tr: null, lang: "nl", nlTry: tries, nlv: done ? NL_VERSION : null } });
+    }
+  }
+  if (writes.length) await sbPut(env, writes, false);
+  return writes.length;
+}
+
+// ---- merge duplicates (light) ----
+const NL_STOP = new Set("voor met van een het de en die dat bij als je jouw om op in te zijn niet meer hulp jouw maken mensen door naar wordt zodat waar zoals veel vaak goed".split(" "));
+const words = (s) => new Set(String(s || "").toLowerCase().normalize("NFD").replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter((w) => w.length > 3 && !NL_STOP.has(w)));
+const jac = (A, B) => { let s = 0; A.forEach((x) => B.has(x) && s++); return s ? s / (A.size + B.size - s) : 0; };
+async function merge(env) {
+  const all = (await sbGet(env, "col=eq.ideas&data->>auto=eq.true&select=path,t:data->>t,prob:data->>prob,kw:data->>kw,dd:data->>dd")).map((r) => ({ id: r.path.split("/").pop(), t: r.t, prob: r.prob, dd: r.dd, w: words(r.t + " " + r.prob), k: words(r.kw) }));
+  const todo = all.filter((x) => !x.dd).slice(0, 8);
+  if (!todo.length) return 0;
+  const pairs = [], seen = new Set();
+  for (const a of todo) for (const b of all) {
+    if (a.id === b.id) continue;
+    const key = [a.id, b.id].sort().join("|");
+    if (seen.has(key)) continue;
+    if (jac(a.w, b.w) >= 0.22 || (a.k.size && jac(a.k, b.k) >= 0.5)) { seen.add(key); pairs.push([a, b]); }
+  }
+  pairs.splice(20);
+  let merged = 0;
+  const gone = new Set();
+  if (pairs.length) {
+    const x = await ai(env, `Below are pairs of small business ideas. For each pair decide if both ideas are really THE SAME business: the same problem AND the same kind of solution, so a customer would see them as one product or service. Similar topic but a different product is NOT the same.
+${pairs.map(([a, b], i) => i + ": A = " + a.t + " (" + String(a.prob || "").slice(0, 120) + ") | B = " + b.t + " (" + String(b.prob || "").slice(0, 120) + ")").join("\n")}
+Return JSON: {"same":[pair numbers that are the same business]}`, { task: "merge", light: true, max: 800 });
+    for (const n of (x.same || []).map(Number)) {
+      const p = pairs[n];
+      if (!p || gone.has(p[0].id) || gone.has(p[1].id) || merged >= 2) continue;
+      const [ca, cb] = [await count(env, "col=eq.proof&data->>idea=eq." + p[0].id), await count(env, "col=eq.proof&data->>idea=eq." + p[1].id)];
+      const [win, lose] = ca >= cb ? [p[0], p[1]] : [p[1], p[0]];
+      await mergeInto(env, win.id, lose.id);
+      gone.add(lose.id); merged++;
+    }
+  }
+  // Mark the checked ideas (dd = duplicate check done)
+  const ids = todo.map((x) => x.id).filter((id) => !gone.has(id));
+  if (ids.length) {
+    const rows = await sbGet(env, inList(ids.map((id) => "ideas/" + id)) + "&select=path,data");
+    await sbPut(env, rows.map((r) => ({ path: r.path, data: { ...r.data, dd: 1 } })), false);
+  }
+  return merged + ids.length;
+}
+// Move all complaints of idea "lose" to idea "win", then remove "lose".
+async function mergeInto(env, win, lose) {
+  const ps = await sbGet(env, "col=eq.proof&data->>idea=eq." + lose + "&select=path,data");
+  const pre = "proof/" + lose + "-";
+  if (ps.length) await sbPut(env, ps.map((r) => ({ path: "proof/" + win + "-" + (r.path.startsWith(pre) ? r.path.slice(pre.length) : r.path.split("/").pop()), data: { ...r.data, idea: win } })), false);
+  await sbDel(env, "col=eq.proof&data->>idea=eq." + lose);
+  const w = await sbGet(env, "path=eq.ideas/" + win + "&select=data");
+  if (w[0]) await sbPut(env, [{ path: "ideas/" + win, data: { ...w[0].data, merged: [...new Set([...(w[0].data.merged || []), lose])], cust: (+w[0].data.cust || 0) + ps.length } }], false);
+  await sbDel(env, "path=eq.ideas/" + lose);
+}
+
+// ---- check old complaints: only keep the ones that really describe the problem (light) ----
+async function audit(env) {
+  const one = await sbGet(env, "col=eq.proof&data->>auto=eq.true&data->>chk=is.null&select=idea:data->>idea&limit=1");
+  if (!one.length) return 0;
+  const id = one[0].idea;
+  const idea = await sbGet(env, "path=eq.ideas/" + id + "&select=t:data->>t,prob:data->>prob,sol:data->>sol");
+  if (!idea.length) { await sbDel(env, "col=eq.proof&data->>auto=eq.true&data->>idea=eq." + id); return 1; } // idea is gone: its complaints go too
+  const ps = await sbGet(env, "col=eq.proof&data->>idea=eq." + id + "&data->>chk=is.null&select=path,data&limit=40");
+  const x = await ai(env, `Business idea: ${idea[0].t}. Problem: ${idea[0].prob}. Solution: ${idea[0].sol}
+Below are online comments that were linked to this idea. For each one decide: does the person clearly describe THIS problem, or clearly want this kind of solution? Different words are fine. Compliments, thanks, jokes, general questions, advertising and off-topic comments are bad.
+${ps.map((r, i) => i + ": " + String(r.data.x).slice(0, 240)).join("\n")}
+Return JSON: {"ok":[numbers that fit],"bad":[numbers that do not fit]}`, { task: "check", light: true, max: 600 });
+  const okSet = new Set((x.ok || []).map(Number));
+  let bad = (x.bad || []).map(Number).filter((i) => ps[i] && !okSet.has(i));
+  if (ps.length >= 10 && bad.length > ps.length * 0.7) { AIERR.push("check: AI wanted to remove " + bad.length + "/" + ps.length + " for " + id + ", skipped to be safe"); bad = []; }
+  const badSet = new Set(bad);
+  if (bad.length) await sbDel(env, inList(bad.map((i) => ps[i].path)));
+  const keep = ps.filter((_, i) => !badSet.has(i));
+  if (keep.length) await sbPut(env, keep.map((r) => ({ path: r.path, data: { ...r.data, chk: 1 } })), false);
+  return ps.length;
+}
+
+// Turn ideas without a language into simple Dutch (light)
 const NL_KEYS = ["t", "cat", "prob", "sol", "pitch", "gap", "gaps", "risk", "how", "skills", "price", "make", "sell", "explain", "buy", "time", "pt", "earn"];
 async function dutchify(env) {
-  const ideas = await sbGet(env, "col=eq.ideas&data->>auto=eq.true&data->>lang=is.null&select=path,data&limit=2");
+  const ideas = await sbGet(env, "col=eq.ideas&data->>lang=is.null&select=path,data&limit=2");
   if (!ideas.length) return 0;
   const src = ideas.map((r) => { const o = { id: r.path.split("/").pop() }; for (const k of NL_KEYS) if (r.data[k] !== undefined && r.data[k] !== "") o[k] = r.data[k]; return o; });
-  const x = parse(await ai(env, `${DUTCH}
-Rewrite these business ideas in simple Dutch for a 19-year-old. Keep the same JSON keys, structure and numbers. Make titles short and clear. Keep brand and company names.
+  const x = await ai(env, `${DUTCH}
+Rewrite these business ideas in simple Dutch for a 19-year-old. Keep the same JSON keys, structure and numbers. Make titles short and clear (max 5 words). Keep brand and company names.
 ${JSON.stringify(src)}
-Return JSON: {"ideas":[{"id":"...", ...same keys in Dutch}]}`, true));
+Return JSON: {"ideas":[{"id":"...", ...same keys in Dutch}]}`, { task: "dutch", light: true, max: 6000 });
   const byId = Object.fromEntries((x.ideas || []).filter((o) => o && o.id).map((o) => [o.id, o]));
   const writes = [];
   for (const r of ideas) {
@@ -394,12 +583,15 @@ Return JSON: {"ideas":[{"id":"...", ...same keys in Dutch}]}`, true));
     if (!nl) continue;
     const keep = {};
     for (const k of NL_KEYS) if (nl[k] !== undefined && nl[k] !== "") keep[k] = nl[k];
-    writes.push({ path: r.path, data: { ...r.data, ...keep, lang: "nl", tr: null } });
+    writes.push({ path: r.path, data: { ...r.data, ...keep, lang: "nl", tr: null, nlv: null } });
   }
   if (writes.length) await sbPut(env, writes, false);
   return writes.length;
 }
+
+// Research with Google Search: real competitors with links and prices, market facts, sources. Only Gemini can search, so this waits when Gemini is resting.
 async function research(env) {
+  if (!env.GEMINI_API_KEY || coolOn("gemini")) return 0;
   const ideas = await sbGet(env, "col=eq.ideas&data->>auto=eq.true&data->>gap=not.is.null&data->research=is.null&select=path,data&limit=1");
   if (!ideas.length) return 0;
   const r0 = ideas[0], d = r0.data;
@@ -408,82 +600,72 @@ Research this small business idea on the web for a young first-time founder.
 Idea: ${d.t}. Problem: ${d.prob}. Solution: ${d.sol}.
 Find REAL existing competitors (companies, shops or products that already offer this), with their website, price and a real weak spot from reviews. Also find facts that show demand (market size, search interest, sales numbers, review counts), with numbers when you can.
 Answer ONLY with JSON: {"competitors":[{"n":"name","url":"https://...","pr":"price","weak":"weak spot"}],"market":"2-3 sentences with concrete numbers and where they come from","demand":["2-4 short facts that prove people want this"],"verdict":"one honest sentence: is this worth trying for a beginner, and why"}`;
-  let out = null, sources = [];
-  for (const model of ["gemini-3.5-flash", "gemini-3.6-flash", "gemini-flash-latest", "gemini-2.5-flash"]) {
+  let out = null, sources = [], answered = false, n429 = 0, last = "";
+  const models = ["gemini-3.5-flash", "gemini-flash-latest", "gemini-2.5-flash"];
+  for (const model of models) {
     const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent?key=" + env.GEMINI_API_KEY, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], tools: [{ google_search: {} }] }) });
-    if (!r.ok) { console.log("research", model, r.status); if (r.status === 401 || r.status === 403) break; continue; }
+    if (!r.ok) { last = r.status + " " + model; if (r.status === 429) n429++; if (r.status === 401 || r.status === 403) break; continue; }
+    answered = true;
     const j = await r.json(), c = (j.candidates || [])[0] || {};
     const text = ((c.content || {}).parts || []).map((p) => p.text || "").join("");
     sources = (((c.groundingMetadata || {}).groundingChunks) || []).map((g) => g.web && { t: g.web.title, u: g.web.uri }).filter(Boolean).slice(0, 8);
     try { out = parse(text); } catch (e) { out = null; }
     if (out) break;
   }
+  if (!answered) { if (n429 === models.length) COOL.gemini = Date.now() + 15 * 6e4; AIERR.push("research: " + last); return 0; } // try again later, do not mark as failed
+  useAI("gemini");
   const res = out ? { ...out, sources, at: now() } : { failed: true, at: now() };
-  const next = { ...d, research: res };
+  const next = { ...d, research: res, nlv: null };
   if (out && Array.isArray(out.competitors) && out.competitors.length) next.comp = out.competitors.filter((x) => x && x.n).slice(0, 6);
   await sbPut(env, [{ path: r0.path, data: next }], false);
   return 1;
 }
 const DUTCH = "WRITE ALL TEXT IN SIMPLE DUTCH (Nederlands, B1-niveau): short sentences, everyday words, no jargon, no English words except brand names. Titles: max 5 words, plain Dutch, say exactly what it is (e.g. 'Bekers die niet omvallen', 'Organizer voor handbagage'). EXCEPTION: the field kw (search keyword) must stay in English, and keep the values of type (Product|Service|Digital), diff (Easy|Medium|Hard) and players.level (Low|Medium|High) in English.";
-const LANGS = ["nl", "de", "fr", "es", "pt", "it"];
-const TR_KEYS = ["t", "cat", "prob", "sol", "pitch", "gap", "gaps", "risk", "how", "skills", "price", "buy", "time", "pt", "comp", "earn", "players", "make", "sell", "explain"];
-async function translate(env) {
-  const ideas = (await sbGet(env, "col=eq.ideas&select=path,data")).filter((r) => r.data.auto && r.data.gap && !(r.data.tr && r.data.tr.it));
-  if (!ideas.length) return 0;
-  const r = ideas[0], d = r.data, src = {};
-  for (const k of TR_KEYS) if (d[k] !== undefined && d[k] !== "") src[k] = d[k];
-  const x = parse(await ai(env, `Translate this business idea for young first-time founders into Dutch (nl), German (de), French (fr), Spanish (es), Portuguese (pt) and Italian (it). Simple, natural words. Keep the same JSON keys, structure and numbers in every language. Translate only text; keep brand and company names as they are.
-${JSON.stringify(src)}
-Return JSON: {"nl":{...},"de":{...},"fr":{...},"es":{...},"pt":{...},"it":{...}}`));
-  const tr = {};
-  for (const l of LANGS) if (x[l] && typeof x[l] === "object") tr[l] = x[l];
-  if (!tr.it) tr.it = {};
-  await sbPut(env, [{ path: r.path, data: { ...d, tr } }], false);
-  return 1;
-}
-async function think(env, extras = true) {
-  const items = await sbGet(env, "col=eq.inbox&data->>done=eq.false&select=path,data&order=updated_at.asc&limit=250");
-  if (!items.length) { if (!extras) return { added: 0, ideas: 0, note: "nothing new to process" }; let e = 0; try { e = await dutchify(env); } catch (x) { console.log("dutchify", x.message); } if (!e) e = await enrich(env); if (!e && env.GEMINI_API_KEY) e = await research(env); return { added: 0, ideas: 0, enriched: e, translated: 0, note: "nothing new to process" }; }
-  const ideas = await sbGet(env, "col=eq.ideas&data->>auto=eq.true&select=path,id:data->>id,t:data->>t,prob:data->>prob");
-  const list = ideas.map((r) => ({ id: r.id || r.path.split("/").pop(), t: r.t, prob: r.prob }));
+
+// Read new complaints: link them to ideas or make new ideas (light: Cloudflare first, 60 at a time; Gemini reads 200 at a time)
+async function think(env) {
+  const cfFirst = env.AI && !coolOn("cf");
+  const items = await sbGet(env, "col=eq.inbox&data->>done=eq.false&select=path,data&order=updated_at.asc&limit=" + (cfFirst ? 60 : 200));
+  if (!items.length) return { added: 0, ideas: 0, note: "nothing new to process" };
+  const ideas = await sbGet(env, "col=eq.ideas&select=path,id:data->>id,t:data->>t,prob:data->>prob");
+  const list = ideas.map((r) => ({ id: r.id || r.path.split("/").pop(), t: r.t, prob: String(r.prob || "").slice(0, 90) }));
+  const num = Object.fromEntries(list.map((x, i) => [x.id, i]));
   const prompt = `${DUTCH}
 You help young first-time founders find small business ideas from real complaints.
-Existing ideas: ${JSON.stringify(list)}
+Existing ideas (number: title - problem):
+${list.map((x, i) => i + ": " + x.t + " - " + x.prob).join("\n")}
 New complaints (index: text):
-${items.map((r, i) => i + ": " + (r.data.hint ? "[found while searching for idea " + r.data.hint + "] " : "") + String(r.data.x).slice(0, 260)).join("\n")}
+${items.map((r, i) => i + ": " + (r.data.hint && num[r.data.hint] !== undefined ? "[found while searching for idea " + num[r.data.hint] + "] " : "") + String(r.data.x).slice(0, 260)).join("\n")}
 Tasks:
-1. Assign a complaint to an existing idea ONLY if the person clearly describes that exact problem or clearly wants that solution (different wording is fine). Compliments, questions without a problem, jokes and off-topic comments are NEVER assigned: skip them. When in doubt, skip. For each such complaint add {"c": index, "idea": existing id, "intent": "Hot" if they ask for a solution or would pay, else "Warm", "solved": "Not solved" or "Partly solved", "why": short reason}.
-2. If 2 or more complaints share a NEW problem that a young person could solve cheaply, create a new idea. STRONGLY prefer REAL PHYSICAL PRODUCTS a small company can make or source and sell (e.g. an improved gadget, accessory, organiser, clothing item, kit, refill, tool; made by hand, 3D-printed, print-on-demand or from a supplier like Alibaba), then simple local services. Digital ideas (apps, tools, software) are also fine, but make at least half of the new ideas physical products when the complaints allow it. Make the problem broad enough that many people share it. Create as many new ideas as the complaints support (up to 8 per batch). Prefer specific, concrete ideas over vague ones.
+1. Assign a complaint to an existing idea ONLY if the person clearly describes that exact problem or clearly wants that solution (different wording is fine). Compliments, questions without a problem, jokes and off-topic comments are NEVER assigned: skip them. When in doubt, skip. For each such complaint add {"c": complaint index, "idea": number of the existing idea, "intent": "Hot" if they ask for a solution or would pay, else "Warm", "solved": "Not solved" or "Partly solved", "why": short reason}.
+2. NEVER create an idea that is the same as (or very close to) an existing idea: assign the complaints to that idea instead. If 2 or more complaints share a NEW problem that a young person could solve cheaply, create a new idea. STRONGLY prefer REAL PHYSICAL PRODUCTS a small company can make or source and sell (e.g. an improved gadget, accessory, organiser, clothing item, kit, refill, tool; made by hand, 3D-printed, print-on-demand or from a supplier like Alibaba), then simple local services. Digital ideas (apps, tools, software) are also fine, but make at least half of the new ideas physical products when the complaints allow it. Make the problem broad enough that many people share it. Create as many new ideas as the complaints support (up to 8 per batch). Prefer specific, concrete ideas over vague ones.
 3. Ignore spam, jokes, politics, sexual or adult content, and complaints with no business opportunity. Ideas must be suitable for teenagers and young adults.
 Return JSON: {"assign":[...], "new":[{"cs":[indexes], "idea":{"t":"short title","type":"Product|Service|Digital","cat":"one word","on":true,"prob":"problem in one sentence","sol":"solution in one sentence starting with You","pitch":"one sentence","price":"price text with €","cost":0,"hrs":0,"m":5,"e":5,"c":5,"trend":0,"kw":"2-3 word keyword","how":["4-5 short steps"],"buy":[["item",0]],"time":[["task",0]],"pt":[["partner type","what they do","how to find them"]],"comp":[{"n":"name","w":"platform","pr":"price","r":0,"rv":0,"weak":"weak spot"}],"earn":{"n":"who","w":"platform","rev":"estimate","how":"how estimated"},"players":{"n":0,"level":"Low|Medium|High","note":"one sentence: how you estimated how many already do this"},"gap":"the single best opening: what people ask for that competitors do not give, one sentence","gaps":["2-4 concrete openings"],"risk":"biggest risk in one sentence","skills":["2-4 skills"],"diff":"Easy|Medium|Hard","mo":0}}]}
 Numbers: cost = realistic euros to start, hrs = hours per week, mo = realistic euros per month after 3 months for a beginner (be conservative), players.n = rough number of businesses or sellers already offering this online.`;
-  const res = parse(await ai(env, prompt, true));
+  const res = await ai(env, prompt, { task: "read complaints", light: true, max: 6000 });
   const writes = [];
-  const proof = (r, idea, a) => ({ path: "proof/" + idea + "-" + r.path.split("/").pop(), data: { idea, p: r.data.p, k: r.data.k, u: r.data.u, x: r.data.x, n: r.data.n || "", s: r.data.s || 0, url: r.data.url || "", at: r.data.at || now(), solved: (a && a.solved) || "Not solved", why: (a && a.why) || "Found automatically", intent: (a && a.intent) || "Warm", example: false, auto: true } });
-  const known = new Set(list.map((x) => x.id));
-  for (const a of res.assign || []) { const r = items[a.c]; if (r && known.has(a.idea)) writes.push(proof(r, a.idea, a)); }
+  const proof = (r, idea, a) => ({ path: "proof/" + idea + "-" + r.path.split("/").pop(), data: { idea, p: r.data.p, k: r.data.k, u: r.data.u, x: r.data.x, n: r.data.n || "", s: r.data.s || 0, url: r.data.url || "", at: r.data.at || now(), solved: (a && a.solved) || "Not solved", why: (a && a.why) || "Found automatically", intent: (a && a.intent) || "Warm", example: false, auto: true, chk: 1 } });
+  const ideaId = (v) => { if (typeof v === "number" || /^\d+$/.test(String(v))) return (list[+v] || {}).id; return num[v] !== undefined ? v : null; };
+  for (const a of res.assign || []) { const r = items[a.c], id = ideaId(a.idea); if (r && id) writes.push(proof(r, id, a)); }
   let made = 0;
   for (const n of res.new || []) {
-    const cs = (n.cs || []).filter((i) => items[i]);
+    const cs = [...new Set((n.cs || []).map(Number))].filter((i) => items[i]);
     if (cs.length < 2 || !n.idea || !n.idea.t) continue;
-    const id = slug(n.idea.t);
+    const id = slug(n.idea.kw || n.idea.t);
     writes.push({ path: "ideas/" + id, data: { ...n.idea, id, cust: cs.length, order: 100 + made, example: false, auto: true, lang: "nl", created: now() } });
     cs.forEach((i) => writes.push(proof(items[i], id, null)));
     made++;
   }
   await sbPut(env, writes, false);
   await sbPut(env, items.map((r) => ({ path: r.path, data: { ...r.data, done: true } })), false);
-  let enriched = 0;
-  let translated = 0;
-  if (extras) try { try { enriched = await dutchify(env); } catch (e) { console.log("dutchify", e.message); } if (!enriched) enriched = await enrich(env); if (!enriched && env.GEMINI_API_KEY) enriched = await research(env); } catch (e) { console.log("enrich/translate", e.message); }
-  return { added: writes.length, ideas: made, enriched, translated };
+  return { added: writes.length, ideas: made };
 }
 
 const STEPS = [
   ["Hacker News", hackerNews], ["Bluesky", bluesky], ["More for each idea", deepen], ["App Store", appStore], ["Stack Exchange", stackExchange],
   ["YouTube and user posts", async (env) => (await youtube(env)).concat(await wall(env))], ["AI", null], ["TikTok, TikTok Shop, Instagram, Reddit, X and YouTube", social], ["Mastodon", mastodon], ["Lemmy", lemmy], ["Reddit (free)", redditFree], ["GitHub", githubIssues],
 ];
-const FREE = [0, 1, 2, 3, 4, 5, 8, 9, 10, 11];
+const FREE = [0, 1, 2, 3, 4, 5, 8, 9, 11]; // Reddit (10) is left out: Reddit blocks all servers since 2026
 const AI_STEP = 6, SOCIAL_STEP = 7;
 async function runStep(env, n) {
   const [name, fn] = STEPS[n];
@@ -519,31 +701,39 @@ async function count(env, q) {
   return +c || 0;
 }
 async function getStatus(env) { try { const r = await sbGet(env, "path=eq." + STATUS + "&select=data"); return (r[0] && r[0].data) || {}; } catch (e) { return {}; } }
-// One background round: collect from 1-2 sources, then let the AI read up to 3 x 150 complaints, then save the status.
+// One background round (every 2 minutes). Every 3rd round (every 2nd in turbo) is an AI round; the other rounds collect from 2 sources.
+// AI rounds do not collect, so a round stays under Cloudflare's 50 requests.
+const loadAIState = (st) => { COOL = { ...(st.cool || {}) }; const day = new Date().toISOString().slice(0, 10); AIUSE = st.aiUse && st.aiUse.day === day ? { ...st.aiUse } : { day, gemini: 0, cf: 0, fail: 0 }; AIERR = []; };
 async function background(env, opts = {}) {
-  const st = await getStatus(env), t = tick(), log = [];
+  const st = await getStatus(env), t2 = Math.floor(Date.now() / 120000), log = [];
+  loadAIState(st);
   const mark = (stage) => sbPut(env, [{ path: STATUS, data: { ...st, stage, stageAt: Date.now() } }], false).catch(() => {});
-  await mark("collecting");
   const boost = opts.boost || (st.boostUntil && Date.now() < st.boostUntil);
-  const steps = [FREE[t % FREE.length], FREE[(t + 5) % FREE.length]];
+  let aiTurn = opts.boost || t2 % (boost ? 2 : 3) === 0;
   const socialDue = env.SOCIAVAULT_API_KEY && ((opts.social && Date.now() - (st.lastSocial || 0) > 3 * 36e5) || (new Date().getUTCHours() === 7 && Date.now() - (st.lastSocial || 0) > 20 * 36e5));
-  if (socialDue) steps.splice(0, steps.length, SOCIAL_STEP); // social uses many requests, so it gets the round alone
   let found = 0;
-  for (const n of steps) { const r = await runStep(env, n); found += r.found || 0; log.push(r.step + ": " + (r.error ? "error " + r.error.slice(0, 60) : (r.found || 0))); }
-  await mark("ai");
-  let added = 0, made = 0, aiErr = "";
-  // The free Gemini key allows a limited number of AI calls per day, so the AI works every 12 minutes (every 6 minutes in turbo).
-  const aiTurn = t % (boost ? 3 : 6) === 0;
-  const rounds = aiTurn ? 1 : 0;
-  if (!aiTurn) aiErr = st.aiErr || "";
-  for (let i = 0; i < rounds; i++) {
-    try { const r = await think(env, i === 0); added += r.added || 0; made += r.ideas || 0; if (r.note) break; }
-    catch (e) { aiErr = String(e.message || e).slice(0, 120); break; }
+  if (!aiTurn || opts.boost) {
+    await mark("collecting");
+    const steps = socialDue ? [SOCIAL_STEP] : opts.boost ? [FREE[t2 % FREE.length]] : [FREE[t2 % FREE.length], FREE[(t2 + 5) % FREE.length]]; // social uses many requests, so it gets the round alone
+    for (const n of steps) { const r = await runStep(env, n); found += r.found || 0; log.push(r.step + ": " + (r.error ? "error " + r.error.slice(0, 60) : (r.found || 0))); }
+    if (socialDue) aiTurn = false; // the social step used most of the 50 requests
+  }
+  let added = 0, made = 0;
+  if (aiTurn) {
+    await mark("ai");
+    try { const r = await think(env); added = r.added || 0; made = r.ideas || 0; log.push("AI read: " + (r.note || added + " linked, " + made + " new ideas")); }
+    catch (e) { if (!e.ai) AIERR.push("read complaints: " + String(e.message || e).slice(0, 150)); log.push("AI read: error"); }
+    const jobs = [["Dutch", async () => (await dutchify(env)) || (await polish(env))], t2 % 2 ? ["Duplicates", () => merge(env)] : ["Check complaints", () => audit(env)], ["Extra info", async () => (await enrich(env)) || (await research(env))]];
+    for (const [name, fn] of jobs) {
+      try { log.push(name + ": " + (await fn())); }
+      catch (e) { if (!e.ai) AIERR.push(name + ": " + String(e.message || e).slice(0, 150)); log.push(name + ": error"); }
+    }
   }
   const left = await count(env, "col=eq.inbox&data->>done=eq.false");
   const total = await count(env, "col=eq.inbox");
-  const next = { ...st, lastRun: Date.now(), lastFound: found, lastAdded: added, lastIdeas: made, left, total, aiErr, log, boost: !!boost };
-  if (socialDue) next.lastSocial = Date.now();
+  const next = { ...st, stage: "done", stageAt: Date.now(), lastRun: Date.now(), lastFound: found, lastAdded: added, lastIdeas: made, left, total, log, boost: !!boost, cool: COOL, aiUse: AIUSE };
+  if (aiTurn) { next.aiErr = AIERR.join(" || ").slice(0, 700); next.aiAt = Date.now(); if (AIERR.length) next.aiErrAt = Date.now(); }
+  if (socialDue && (!aiTurn || opts.boost)) next.lastSocial = Date.now();
   if (opts.boost) next.boostUntil = Date.now() + 60 * 6e4;
   await sbPut(env, [{ path: STATUS, data: next }], false);
   return next;
@@ -552,6 +742,12 @@ async function background(env, opts = {}) {
 // ---- studio: the AI makes a website, name + logos, 10 TikToks and 10 ads for an idea ----------
 const J = (o, st = 200) => new Response(JSON.stringify(o), { status: st, headers: { "content-type": "application/json" } });
 async function make(env, id, kind, notes) {
+  const st = await getStatus(env);
+  loadAIState(st);
+  try { return await make2(env, id, kind, notes); }
+  finally { if (AIERR.length) await sbPut(env, [{ path: STATUS, data: { ...(await getStatus(env)), aiErr: AIERR.join(" || ").slice(0, 700), aiErrAt: Date.now(), cool: COOL } }], false).catch(() => {}); }
+}
+async function make2(env, id, kind, notes) {
   const rows = await sbGet(env, "path=eq.ideas/" + id + "&select=data");
   const d = rows[0] && rows[0].data;
   if (!d) return { error: "idea not found" };
@@ -576,23 +772,23 @@ Return JSON: {"ads":[{"platform":"","format":"","audience":"who to target and in
   if (kind === "site") prompt = `You are a top web designer and copywriter. Build a COMPLETE, beautiful, modern, mobile-first one-page website that sells this to customers (not to founders). Business: ${ctx}
 Requirements: one self-contained HTML file with inline CSS and a little vanilla JS, no external scripts; Google Font allowed via <link>. English copy written for the customer. Sections: sticky header with brand name, hero (headline in the customer's words, subline, button), the problem (3 short pain points), the solution / product (what they get, how it works in 3 steps), benefits, launch offer with price and a "first 10 customers" discount, FAQ (5 questions), final call to action, footer. Include an order/signup form with name, email and message that POSTs JSON {name,email,message} with fetch to "/api/lead?site=${id}" and shows a thank-you message. Use the brand name if given, otherwise invent a short one. Tasteful colors, good spacing, big readable type, rounded corners, subtle shadows. No fake reviews or fake numbers.
 ${choiceRule}
-Return JSON: {"html":"<!DOCTYPE html>..."}`;
+Return ONLY the complete HTML document, starting with <!DOCTYPE html> and ending with </html>. No JSON, no explanation.`;
   if (kind === "leads") {
     const ev = (await sbGet(env, "col=eq.proof&data->>idea=eq." + encodeURIComponent(id) + "&data->>example=eq.false&select=data&order=updated_at.desc&limit=60")).map((r) => r.data).filter((p) => p.url).slice(0, 50);
     if (!ev.length) return { error: "no complaints with a link yet" };
-    const x = parse(await ai(env, `You help a young founder reply to real people who complained online. Business: ${ctx}
+    const x = await ai(env, `You help a young founder reply to real people who complained online. Business: ${ctx}
 ${choiceRule}
 For each complaint write a short, friendly, personal reply in the SAME language as the complaint (mostly English). Refer to what they said, say you are building something that fixes it, offer the launch deal if there is one, ask if they want details. Max 3 sentences, no hard selling, no links unless founder_choices has a page link. Also rate 1-3 how likely they are to buy (3 = asks for a solution or would pay).
 Complaints (index: platform: text):
 ${ev.map((p, i) => i + ": " + p.p + ": " + String(p.x).slice(0, 240)).join("\n")}
-Return JSON: {"people":[{"i":0,"msg":"...","score":1}]}`));
+Return JSON: {"people":[{"i":0,"msg":"...","score":1}]}`, { task: "studio leads", max: 6000 });
     const people = (x.people || []).filter((q) => ev[q.i]).map((q) => ({ msg: q.msg, score: q.score || 1, p: ev[q.i].p, x: ev[q.i].x, url: ev[q.i].url, at: ev[q.i].at })).sort((a, b) => b.score - a.score);
     const doc = { people, kind, idea: id, at: now() };
     await sbPut(env, [{ path: "made/" + id + "-leads", data: doc }], false);
     return doc;
   }
   if (!prompt) return { error: "unknown kind" };
-  const out = parse(await ai(env, prompt));
+  const out = kind === "site" ? { html: await ai(env, prompt, { task: "studio site", raw: true, big: true, max: 8000 }) } : await ai(env, prompt, { task: "studio " + kind, max: 6000 });
   if (kind === "brand" && out.names && out.names[0]) out.pick = { name: out.names[0].name, slogan: out.slogan || "" };
   const doc = { ...out, kind, idea: id, at: now() };
   await sbPut(env, [{ path: "made/" + id + "-" + kind, data: doc }], false);
@@ -637,7 +833,7 @@ export default {
     const u = new URL(req.url);
     if (u.pathname === "/api/status") {
       const st = await getStatus(env);
-      return J({ stage: st.stage || "", stageAt: st.stageAt ? new Date(st.stageAt).toISOString() : null, lastRun: st.lastRun ? new Date(st.lastRun).toISOString() : null, left: st.left, total: st.total, lastFound: st.lastFound, lastAdded: st.lastAdded, aiErr: st.aiErr || "", log: st.log || [] });
+      return J({ stage: st.stage || "", stageAt: st.stageAt ? new Date(st.stageAt).toISOString() : null, lastRun: st.lastRun ? new Date(st.lastRun).toISOString() : null, left: st.left, total: st.total, lastFound: st.lastFound, lastAdded: st.lastAdded, aiErr: st.aiErr || "", aiErrAt: st.aiErrAt ? new Date(st.aiErrAt).toISOString() : null, aiUse: st.aiUse || {}, aiRest: Object.fromEntries(Object.entries(st.cool || {}).filter(([, v]) => v > Date.now()).map(([k, v]) => [k, new Date(v).toISOString()])), log: st.log || [] });
     }
     if (u.pathname.startsWith("/site/")) {
       const id = decodeURIComponent(u.pathname.slice(6)).replace(/[^a-z0-9-]/g, "");
